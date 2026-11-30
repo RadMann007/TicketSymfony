@@ -22,10 +22,15 @@ security:
             stateless: true
             provider: app_user_provider
             http_basic: ~
+            # Limite les essais de mots de passe sur l'API (5 essais / minute
+            # par IP et par utilisateur avec les valeurs par défaut).
+            login_throttling: ~
         main:
             lazy: true
             provider: app_user_provider
             custom_authenticator: App\Security\UserAuthAuthenticator
+            # Même protection sur le formulaire de connexion.
+            login_throttling: ~
             logout:
                 path: app_logout
                 # where to redirect after logout

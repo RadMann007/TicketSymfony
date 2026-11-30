@@ -5,13 +5,18 @@ namespace App\Controller;
 use App\Dto\TicketInput;
 use App\Entity\Ticket;
 use App\Entity\User;
+use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use App\Repository\TicketRepository;
+use App\Security\Voter\TicketVoter;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -63,11 +68,11 @@ final class TicketApiController extends AbstractController
         $ticket = new Ticket();
         $ticket->setName((string) $input->name);
         $ticket->setComment($input->comment);
-        $ticket->setIsDone(false);
+        $ticket->setStatus(TicketStatus::Open);
         $ticket->setCreatedAt(new DateTimeImmutable());
         $ticket->setOwner($user);
 
-        $this->applyOptionalFields($input, $ticket, $em);
+        $this->applyCreateFields($input, $ticket, $em);
 
         $em->persist($ticket);
         $em->flush();
@@ -77,24 +82,69 @@ final class TicketApiController extends AbstractController
         return $this->jsonResponse($serializer, $ticket, Response::HTTP_CREATED, ['Location' => $location]);
     }
 
-    #[Route('/api/tickets/{id}', name: 'updateTicketApi', methods: ['PUT', 'PATCH'])]
+    #[Route('/api/tickets/{id}', name: 'updateTicketApi', methods: ['PATCH'])]
     public function updateTicketApi(
         #[MapRequestPayload(validationGroups: ['update'])] TicketInput $input,
         Ticket $ticket,
+        Request $request,
         SerializerInterface $serializer,
         EntityManagerInterface $em,
     ): JsonResponse {
-        $this->denyAccessUnlessGranted('TICKET_EDIT', $ticket);
+        $this->denyAccessUnlessGranted(TicketVoter::EDIT, $ticket);
 
-        if (null !== $input->name) {
+        // MapRequestPayload ne conserve pas la présence des clés : on relit le
+        // corps pour distinguer « champ absent » de « champ explicitement null ».
+        $payload = $request->getPayload()->all();
+        $provided = static fn (string $field): bool => array_key_exists($field, $payload);
+
+        if ($provided('name')) {
+            if (null === $input->name || '' === trim($input->name)) {
+                throw new UnprocessableEntityHttpException('Le nom du ticket ne peut pas être vide.');
+            }
+
             $ticket->setName($input->name);
         }
 
-        if (null !== $input->comment) {
+        // Les champs nullables peuvent être vidés en envoyant explicitement null.
+        if ($provided('comment')) {
             $ticket->setComment($input->comment);
         }
 
-        $this->applyOptionalFields($input, $ticket, $em);
+        if ($provided('dueDate')) {
+            $ticket->setDueDate($input->dueDate);
+        }
+
+        if ($provided('assignedToId')) {
+            $this->applyAssignee($input->assignedToId, $ticket, $em);
+        }
+
+        if ($provided('priority')) {
+            $ticket->setPriority($input->priority ?? TicketPriority::Normal);
+        }
+
+        if ($provided('status') && $provided('isDone')) {
+            throw new UnprocessableEntityHttpException('Fournissez soit « status », soit « isDone », pas les deux.');
+        }
+
+        if ($provided('status')) {
+            if (null === $input->status) {
+                throw new UnprocessableEntityHttpException('Le statut ne peut pas être null.');
+            }
+
+            $ticket->setStatus($input->status);
+        }
+
+        // « isDone » reste un raccourci de compatibilité : true clôture,
+        // false rouvre. Le droit de basculer le statut est vérifié par le voter.
+        if ($provided('isDone')) {
+            $this->denyAccessUnlessGranted(TicketVoter::TOGGLE, $ticket);
+
+            if (null === $input->isDone) {
+                throw new UnprocessableEntityHttpException('« isDone » doit valoir true ou false.');
+            }
+
+            $ticket->setStatus($input->isDone ? TicketStatus::Done : TicketStatus::Open);
+        }
 
         $em->flush();
 
@@ -102,29 +152,53 @@ final class TicketApiController extends AbstractController
     }
 
     /**
-     * Applique les champs optionnels communs à la création et à la mise à jour.
+     * Applique les champs optionnels d'une création (null = non fourni).
      */
-    private function applyOptionalFields(TicketInput $input, Ticket $ticket, EntityManagerInterface $em): void
+    private function applyCreateFields(TicketInput $input, Ticket $ticket, EntityManagerInterface $em): void
     {
+        if (null !== $input->status && null !== $input->isDone) {
+            throw new UnprocessableEntityHttpException('Fournissez soit « status », soit « isDone », pas les deux.');
+        }
+
         if (null !== $input->priority) {
             $ticket->setPriority($input->priority);
         }
 
+        if (null !== $input->status) {
+            $ticket->setStatus($input->status);
+        } elseif (null !== $input->isDone) {
+            $ticket->setStatus($input->isDone ? TicketStatus::Done : TicketStatus::Open);
+        }
+
         if (null !== $input->dueDate) {
-            $ticket->setDueDate(new DateTimeImmutable($input->dueDate));
+            $ticket->setDueDate($input->dueDate);
         }
 
         if (null !== $input->assignedToId) {
-            // Seul un admin peut assigner un ticket.
-            $this->denyAccessUnlessGranted('TICKET_ASSIGN', $ticket);
-
-            $assignee = $em->getRepository(User::class)->find($input->assignedToId);
-            if (!$assignee instanceof User) {
-                throw $this->createNotFoundException('Utilisateur assigné introuvable.');
-            }
-
-            $ticket->setAssignedTo($assignee);
+            $this->applyAssignee($input->assignedToId, $ticket, $em);
         }
+    }
+
+    /**
+     * Assigne le ticket, ou le désassigne quand l'identifiant vaut null.
+     */
+    private function applyAssignee(?int $assignedToId, Ticket $ticket, EntityManagerInterface $em): void
+    {
+        // Seul un admin peut modifier l'assignation.
+        $this->denyAccessUnlessGranted(TicketVoter::ASSIGN, $ticket);
+
+        if (null === $assignedToId) {
+            $ticket->setAssignedTo(null);
+
+            return;
+        }
+
+        $assignee = $em->getRepository(User::class)->find($assignedToId);
+        if (!$assignee instanceof User) {
+            throw new UnprocessableEntityHttpException('Utilisateur assigné introuvable.');
+        }
+
+        $ticket->setAssignedTo($assignee);
     }
 
     private function requireUser(): User

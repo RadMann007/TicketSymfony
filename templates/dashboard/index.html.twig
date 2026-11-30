@@ -369,11 +369,8 @@
                                     <twig:Badge variant="{{ ticket.priority.badgeVariant }}">{{ ticket.priority.label }}</twig:Badge>
                                     {% if ticket.isOverdue %}
                                         <twig:Badge variant="destructive">En retard</twig:Badge>
-                                    {% elseif ticket.isDone %}
-                                        <twig:Badge variant="success">Terminé</twig:Badge>
-                                    {% else %}
-                                        <twig:Badge variant="warning">En cours</twig:Badge>
                                     {% endif %}
+                                    <twig:Badge variant="{{ ticket.status.badgeVariant }}">{{ ticket.status.label }}</twig:Badge>
                                     <twig:ux:icon name="lucide:chevron-right"
                                                   class="size-4 shrink-0 text-muted-foreground/40 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                                 </a>

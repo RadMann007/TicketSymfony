@@ -8,6 +8,7 @@ use App\Entity\Ticket;
 use App\Entity\TicketEvent;
 use App\Entity\User;
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use App\Repository\AttachmentRepository;
 use App\Repository\TicketEventRepository;
 use App\Repository\TicketRepository;
@@ -51,13 +52,13 @@ final class TicketControllerTest extends WebTestCase
         User $owner,
         string $name = 'Ticket test',
         ?string $comment = null,
-        bool $isDone = false,
+        TicketStatus $status = TicketStatus::Open,
         ?TicketPriority $priority = null,
         ?DateTimeImmutable $dueDate = null,
     ): Ticket {
         $ticket = new Ticket();
         $ticket->setName($name);
-        $ticket->setIsDone($isDone);
+        $ticket->setStatus($status);
         $ticket->setCreatedAt(new DateTimeImmutable());
         $ticket->setOwner($owner);
         $ticket->setComment($comment);
@@ -124,8 +125,8 @@ final class TicketControllerTest extends WebTestCase
     public function testIndexFiltersByPriority(): void
     {
         $user = $this->createUser();
-        $this->createTicket($user, 'Ticket urgent', null, false, TicketPriority::High);
-        $this->createTicket($user, 'Ticket secondaire', null, false, TicketPriority::Low);
+        $this->createTicket($user, 'Ticket urgent', null, TicketStatus::Open, TicketPriority::High);
+        $this->createTicket($user, 'Ticket secondaire', null, TicketStatus::Open, TicketPriority::Low);
 
         $this->client->loginUser($user);
         $this->client->request('GET', '/', ['priority' => 'high']);
@@ -138,9 +139,9 @@ final class TicketControllerTest extends WebTestCase
     public function testIndexFiltersOverdueTickets(): void
     {
         $user = $this->createUser();
-        $this->createTicket($user, 'Ticket en retard', null, false, null, new DateTimeImmutable('-3 days'));
-        $this->createTicket($user, 'Ticket à venir', null, false, null, new DateTimeImmutable('+3 days'));
-        $this->createTicket($user, 'Retard déjà réglé', null, true, null, new DateTimeImmutable('-3 days'));
+        $this->createTicket($user, 'Ticket en retard', null, TicketStatus::Open, null, new DateTimeImmutable('-3 days'));
+        $this->createTicket($user, 'Ticket à venir', null, TicketStatus::Open, null, new DateTimeImmutable('+3 days'));
+        $this->createTicket($user, 'Retard déjà réglé', null, TicketStatus::Done, null, new DateTimeImmutable('-3 days'));
 
         $this->client->loginUser($user);
         $this->client->request('GET', '/', ['overdue' => '1']);
@@ -154,8 +155,8 @@ final class TicketControllerTest extends WebTestCase
     public function testIndexSortsByPriority(): void
     {
         $user = $this->createUser();
-        $this->createTicket($user, 'Priorité basse', null, false, TicketPriority::Low);
-        $this->createTicket($user, 'Priorité haute', null, false, TicketPriority::High);
+        $this->createTicket($user, 'Priorité basse', null, TicketStatus::Open, TicketPriority::Low);
+        $this->createTicket($user, 'Priorité haute', null, TicketStatus::Open, TicketPriority::High);
 
         $this->client->loginUser($user);
         $this->client->request('GET', '/', ['tri' => 'priority']);
@@ -196,7 +197,7 @@ final class TicketControllerTest extends WebTestCase
         $form = $crawler->selectButton('Ajouter le ticket')->form();
         $form['ticket[name]'] = 'New ticket from test';
         $form['ticket[comment]'] = 'A comment';
-        $form['ticket[isDone]'] = '1';
+        $form['ticket[status]']->select('in_progress');
         $form['ticket[priority]']->select('high');
         $form['ticket[dueDate]'] = '2026-12-31';
 
@@ -211,7 +212,7 @@ final class TicketControllerTest extends WebTestCase
         $tickets = $ticketRepository->findByOwner($user);
         self::assertCount(1, $tickets);
         self::assertSame('New ticket from test', $tickets[0]->getName());
-        self::assertTrue($tickets[0]->isDone());
+        self::assertSame(TicketStatus::InProgress, $tickets[0]->getStatus());
         self::assertSame(TicketPriority::High, $tickets[0]->getPriority());
         self::assertSame('2026-12-31', $tickets[0]->getDueDate()?->format('Y-m-d'));
     }
@@ -275,9 +276,12 @@ final class TicketControllerTest extends WebTestCase
         $this->client->loginUser($owner);
         $crawler = $this->client->request('GET', '/');
         $token = $crawler
-            ->filter('form[action*="/ticket/' . $ticketId . '/toggle"] input[name="_token"]')
+            ->filter('form[action*="/ticket/' . $ticketId . '/status"] input[name="_token"]')
             ->attr('value');
-        $this->client->request('POST', '/ticket/' . $ticketId . '/toggle', ['_token' => $token]);
+        $this->client->request('POST', '/ticket/' . $ticketId . '/status', [
+            '_token' => $token,
+            'status' => 'done',
+        ]);
 
         $events = static::getContainer()->get(TicketEventRepository::class)->findBy(['ticket' => $ticketId]);
         $byType = [];
@@ -294,9 +298,8 @@ final class TicketControllerTest extends WebTestCase
         self::assertSame('Non assigné', $byType[TicketEvent::TYPE_ASSIGNED]->getOldValue());
         self::assertSame('owner@test.com', $byType[TicketEvent::TYPE_ASSIGNED]->getNewValue());
 
-        self::assertSame('En cours', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getOldValue());
-        self::assertSame('Terminé', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getNewValue());
-    }
+        self::assertSame('Ouvert', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getOldValue());
+        self::assertSame('Terminé', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getNewValue());    }
 
     public function testDeleteWithValidCsrfDeletesTicket(): void
     {
@@ -374,17 +377,17 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
     }
 
-    public function testToggleWithValidCsrfTogglesStatus(): void
+    public function testStatusCycleMovesToNextState(): void
     {
         $user = $this->createUser();
-        $ticket = $this->createTicket($user, 'Toggle me', null, false);
+        $ticket = $this->createTicket($user, 'Cycle me');
 
         $this->client->loginUser($user);
 
         $crawler = $this->client->request('GET', '/');
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/toggle"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/toggle', [
+        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
             '_token' => $token,
         ]);
 
@@ -392,20 +395,117 @@ final class TicketControllerTest extends WebTestCase
 
         $ticketRepository = static::getContainer()->get(TicketRepository::class);
         $updatedTicket = $ticketRepository->find($ticket->getId());
-        self::assertTrue($updatedTicket->isDone());
+        self::assertSame(TicketStatus::InProgress, $updatedTicket->getStatus());
+
+        // Un second clic termine le ticket.
+        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+            '_token' => $token,
+        ]);
+
+        $this->entityManager->clear();
+        $updatedTicket = $this->entityManager->getRepository(Ticket::class)->find($ticket->getId());
+        self::assertSame(TicketStatus::Done, $updatedTicket->getStatus());
+        self::assertNotNull($updatedTicket->getCompletedAt());
     }
 
-    public function testTogglePreservesSearchQuery(): void
+    public function testStatusCanBeSetExplicitly(): void
     {
         $user = $this->createUser();
-        $ticket = $this->createTicket($user, 'Toggle me', null, false);
+        $ticket = $this->createTicket($user, 'Choisir mon statut');
 
         $this->client->loginUser($user);
 
         $crawler = $this->client->request('GET', '/');
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/toggle"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/toggle', [
+        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+            '_token' => $token,
+            'status' => 'done',
+        ]);
+
+        self::assertResponseRedirects('/');
+
+        $this->entityManager->clear();
+        $updated = $this->entityManager->getRepository(Ticket::class)->find($ticket->getId());
+        self::assertSame(TicketStatus::Done, $updated->getStatus());
+    }
+
+    public function testStatusChangeReturnsJsonForAjaxRequests(): void
+    {
+        $user = $this->createUser();
+        $ticket = $this->createTicket($user, 'Carte Kanban');
+
+        $this->client->loginUser($user);
+
+        $crawler = $this->client->request('GET', '/');
+        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
+
+        $this->client->request(
+            'POST',
+            '/ticket/' . $ticket->getId() . '/status',
+            ['_token' => $token, 'status' => 'in_progress'],
+            server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'application/json'],
+        );
+
+        self::assertResponseIsSuccessful();
+        $payload = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertSame('in_progress', $payload['status']);
+        self::assertSame('En cours', $payload['label']);
+
+        $this->entityManager->clear();
+        self::assertSame(
+            TicketStatus::InProgress,
+            $this->entityManager->getRepository(Ticket::class)->find($ticket->getId())->getStatus(),
+        );
+    }
+
+    public function testStatusChangeWithInvalidCsrfKeepsStatus(): void
+    {
+        $user = $this->createUser();
+        $ticket = $this->createTicket($user, 'Protégé');
+
+        $this->client->loginUser($user);
+
+        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+            '_token' => 'invalid-token',
+            'status' => 'done',
+        ]);
+
+        self::assertResponseRedirects('/');
+
+        $this->entityManager->clear();
+        $updated = $this->entityManager->getRepository(Ticket::class)->find($ticket->getId());
+        self::assertSame(TicketStatus::Open, $updated->getStatus());
+    }
+
+    public function testStatusChangeWithInvalidCsrfReturnsBadRequestForAjax(): void
+    {
+        $user = $this->createUser();
+        $ticket = $this->createTicket($user, 'Protégé AJAX');
+
+        $this->client->loginUser($user);
+
+        $this->client->request(
+            'POST',
+            '/ticket/' . $ticket->getId() . '/status',
+            ['_token' => 'invalid-token', 'status' => 'done'],
+            server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'application/json'],
+        );
+
+        self::assertResponseStatusCodeSame(400);
+    }
+
+    public function testStatusChangePreservesSearchQuery(): void
+    {
+        $user = $this->createUser();
+        $ticket = $this->createTicket($user, 'Toggle me');
+
+        $this->client->loginUser($user);
+
+        $crawler = $this->client->request('GET', '/');
+        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
             '_token' => $token,
             '_q' => 'search-term',
         ]);
@@ -413,7 +513,7 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseRedirects('/?q=search-term');
     }
 
-    public function testToggleByNonOwnerIsForbidden(): void
+    public function testStatusChangeByNonOwnerIsForbidden(): void
     {
         $owner = $this->createUser('owner@test.com');
         $other = $this->createUser('other@test.com');
@@ -421,7 +521,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($other);
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/toggle', [
+        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
             '_token' => 'dummy',
         ]);
 
@@ -471,7 +571,7 @@ final class TicketControllerTest extends WebTestCase
     {
         $owner = $this->createUser('owner@test.com');
         $assignee = $this->createUser('assignee@test.com');
-        $ticket = $this->createTicket($owner, 'Ticket assigné', null, false);
+        $ticket = $this->createTicket($owner, 'Ticket assigné', null, TicketStatus::Open);
         $ticket->setAssignedTo($assignee);
         $this->entityManager->flush();
 
@@ -481,9 +581,9 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Ticket assigné');
 
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/toggle"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/toggle', [
+        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
             '_token' => $token,
         ]);
 
@@ -491,7 +591,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->entityManager->clear();
         $updated = $this->entityManager->getRepository(Ticket::class)->find($ticket->getId());
-        self::assertTrue($updated->isDone());
+        self::assertSame(TicketStatus::InProgress, $updated->getStatus());
     }
 
     public function testAssigneeCannotDeleteTicket(): void
@@ -582,7 +682,7 @@ final class TicketControllerTest extends WebTestCase
             $owner,
             'Ticket planifié',
             null,
-            false,
+            TicketStatus::Open,
             TicketPriority::High,
             new DateTimeImmutable('2026-12-31'),
         );
@@ -781,15 +881,17 @@ final class TicketControllerTest extends WebTestCase
     public function testIndexFiltersByStatus(): void
     {
         $user = $this->createUser();
-        $this->createTicket($user, 'Ticket ouvert', null, false);
-        $this->createTicket($user, 'Ticket terminé', null, true);
+        $this->createTicket($user, 'Ticket ouvert', null, TicketStatus::Open);
+        $this->createTicket($user, 'Ticket en cours', null, TicketStatus::InProgress);
+        $this->createTicket($user, 'Ticket terminé', null, TicketStatus::Done);
 
         $this->client->loginUser($user);
-        $this->client->request('GET', '/', ['status' => 'done']);
+        $this->client->request('GET', '/', ['status' => 'in_progress']);
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Ticket terminé');
+        self::assertSelectorTextContains('body', 'Ticket en cours');
         self::assertSelectorTextNotContains('body', 'Ticket ouvert');
+        self::assertSelectorTextNotContains('body', 'Ticket terminé');
     }
 
     public function testIndexFiltersUnassignedTickets(): void
@@ -860,5 +962,89 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Ticket assigné à Y');
         self::assertSelectorTextNotContains('body', 'Ticket sans assigné');
+    }
+
+    public function testKanbanRequiresAuthentication(): void
+    {
+        $this->client->request('GET', '/tickets/kanban');
+
+        self::assertResponseRedirects('/login');
+    }
+
+    public function testKanbanDisplaysOneColumnPerStatus(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Carte ouverte', null, TicketStatus::Open);
+        $this->createTicket($user, 'Carte en cours', null, TicketStatus::InProgress);
+        $this->createTicket($user, 'Carte terminée', null, TicketStatus::Done);
+
+        $this->client->loginUser($user);
+        $crawler = $this->client->request('GET', '/tickets/kanban');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(3, $crawler->filter('[data-kanban-target="column"]'));
+
+        self::assertSelectorTextContains('section[data-status="open"]', 'Carte ouverte');
+        self::assertSelectorTextContains('section[data-status="in_progress"]', 'Carte en cours');
+        self::assertSelectorTextContains('section[data-status="done"]', 'Carte terminée');
+
+        self::assertSelectorTextNotContains('section[data-status="open"]', 'Carte en cours');
+        self::assertSelectorTextNotContains('section[data-status="in_progress"]', 'Carte terminée');
+    }
+
+    public function testKanbanIgnoresTheStatusFilter(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Carte en cours', null, TicketStatus::InProgress);
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/tickets/kanban', ['status' => 'done']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('section[data-status="in_progress"]', 'Carte en cours');
+    }
+
+    public function testKanbanHidesOtherUsersTickets(): void
+    {
+        $user = $this->createUser('user@test.com');
+        $other = $this->createUser('other@test.com');
+
+        $this->createTicket($user, 'Mon ticket Kanban');
+        $this->createTicket($other, 'Ticket des autres');
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/tickets/kanban');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Mon ticket Kanban');
+        self::assertSelectorTextNotContains('body', 'Ticket des autres');
+    }
+
+    public function testKanbanFiltersByPriority(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Carte urgente', null, TicketStatus::Open, TicketPriority::High);
+        $this->createTicket($user, 'Carte secondaire', null, TicketStatus::Open, TicketPriority::Low);
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/tickets/kanban', ['priority' => 'high']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Carte urgente');
+        self::assertSelectorTextNotContains('body', 'Carte secondaire');
+    }
+
+    public function testAdminSeesEveryTicketOnKanban(): void
+    {
+        $admin = $this->createUser('admin@test.com', 'password', ['ROLE_ADMIN']);
+        $other = $this->createUser('other@test.com');
+
+        $this->createTicket($other, 'Ticket de Bob', null, TicketStatus::InProgress);
+
+        $this->client->loginUser($admin);
+        $this->client->request('GET', '/tickets/kanban');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('section[data-status="in_progress"]', 'Ticket de Bob');
     }
 }

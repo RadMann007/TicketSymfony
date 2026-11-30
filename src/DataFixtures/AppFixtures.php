@@ -6,6 +6,7 @@ use App\Entity\Comment;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use DateTimeImmutable;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
@@ -138,8 +139,12 @@ final class AppFixtures extends Fixture
             $ticket->setName($titles[$i]);
             $ticket->setComment(mt_rand(1, 4) === 1 ? null : $comments[array_rand($comments)]);
 
-            // Les tickets les plus récents restent ouverts pour rendre le dashboard vivant.
-            $ticket->setIsDone($i >= 5 && mt_rand(1, 100) <= 55);
+        $isDone = $i >= 5 && mt_rand(1, 100) <= 55;
+        $ticket->setStatus(match (true) {
+            $isDone => TicketStatus::Done,
+            mt_rand(1, 100) <= 35 => TicketStatus::InProgress,
+            default => TicketStatus::Open,
+        });
 
             // Priorités pondérées : surtout des tickets normaux, quelques urgences.
             $priorities = [

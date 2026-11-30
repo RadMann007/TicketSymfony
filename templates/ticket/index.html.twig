@@ -36,6 +36,10 @@
                 {% endif %}
             </div>
             <div class="flex items-center gap-2">
+                <twig:Button as="a" href="{{ path('ticket.kanban', filterParams) }}" variant="outline" size="sm">
+                    <twig:ux:icon name="lucide:layers" class="mr-1.5 size-3.5" />
+                    Kanban
+                </twig:Button>
                 <twig:Button as="a" href="{{ path('ticket.export', filterParams) }}" variant="outline" size="sm">
                     <twig:ux:icon name="lucide:download" class="mr-1.5 size-3.5" />
                     Exporter
@@ -128,7 +132,8 @@
                             <label for="filter-status" class="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Statut</label>
                             <select id="filter-status" name="status" class="{{ selectClass }} w-full">
                                 <option value="all" {{ status == 'all' ? 'selected' }}>Tous</option>
-                                <option value="open" {{ status == 'open' ? 'selected' }}>En cours</option>
+                                <option value="open" {{ status == 'open' ? 'selected' }}>Ouverts</option>
+                                <option value="in_progress" {{ status == 'in_progress' ? 'selected' }}>En cours</option>
                                 <option value="done" {{ status == 'done' ? 'selected' }}>Terminés</option>
                             </select>
                         </div>
@@ -263,10 +268,10 @@
                                     <div class="flex items-center">
                                         {% if is_granted('TICKET_TOGGLE', ticket) %}
                                             <form method="post"
-                                                  action="{{ path('ticket.toggle', {id: ticket.id}) }}"
+                                                  action="{{ path('ticket.status', {id: ticket.id}) }}"
                                                   class="inline-flex">
                                                 <input type="hidden" name="_token"
-                                                       value="{{ csrf_token('toggle' ~ ticket.id) }}">
+                                                       value="{{ csrf_token('status' ~ ticket.id) }}">
                                                 {% for name, value in filterParams %}
                                                     {% if value is not null %}
                                                         <input type="hidden" name="_{{ name }}" value="{{ value }}">
@@ -274,20 +279,12 @@
                                                 {% endfor %}
                                                 <button type="submit"
                                                         class="cursor-pointer border-0 bg-transparent p-0 transition-opacity hover:opacity-80"
-                                                        title="Cliquer pour changer le statut">
-                                                    {% if ticket.isDone %}
-                                                        <twig:Badge variant="success">Terminé</twig:Badge>
-                                                    {% else %}
-                                                        <twig:Badge variant="warning">En cours</twig:Badge>
-                                                    {% endif %}
+                                                        title="Cliquer pour passer au statut suivant">
+                                                    <twig:Badge variant="{{ ticket.status.badgeVariant }}">{{ ticket.status.label }}</twig:Badge>
                                                 </button>
                                             </form>
                                         {% else %}
-                                            {% if ticket.isDone %}
-                                                <twig:Badge variant="success">Terminé</twig:Badge>
-                                            {% else %}
-                                                <twig:Badge variant="warning">En cours</twig:Badge>
-                                            {% endif %}
+                                            <twig:Badge variant="{{ ticket.status.badgeVariant }}">{{ ticket.status.label }}</twig:Badge>
                                         {% endif %}
                                     </div>
 

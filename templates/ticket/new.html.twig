@@ -81,22 +81,19 @@
                     />
                 </div>
 
-                {# Checkbox #}
-                <div class="mb-6">
-                    <twig:Field:Group>
-                        <twig:Field orientation="horizontal">
-                            <twig:Checkbox
-                                id="{{ form.isDone.vars.id }}"
-                                name="{{ form.isDone.vars.full_name }}"
-                                value="1"
-                                :checked="form.isDone.vars.checked"
-                            />
-                            <twig:Field:Label for="{{ form.isDone.vars.id }}">
-                                Marquer comme terminé
-                            </twig:Field:Label>
-                        </twig:Field>
-                    </twig:Field:Group>
-                    {{ form_errors(form.isDone) }}
+                {# Statut #}
+                <div class="mb-6 space-y-2">
+                    {{ form_label(form.status, null, {
+                        label_attr: { class: 'text-sm font-medium leading-none' }
+                    }) }}
+
+                    {{ form_widget(form.status, {
+                        attr: {
+                            class: 'flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30'
+                        }
+                    }) }}
+
+                    {{ form_errors(form.status) }}
                 </div>
 
                 {% if form.assignedTo is defined %}

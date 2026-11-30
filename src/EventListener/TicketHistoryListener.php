@@ -8,6 +8,7 @@ use App\Entity\Ticket;
 use App\Entity\TicketEvent;
 use App\Entity\User;
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\OnFlushEventArgs;
@@ -33,7 +34,7 @@ final readonly class TicketHistoryListener
         'comment' => [TicketEvent::TYPE_UPDATED, 'comment'],
         'priority' => [TicketEvent::TYPE_PRIORITY_CHANGED, 'priority'],
         'dueDate' => [TicketEvent::TYPE_DUE_DATE_CHANGED, 'due_date'],
-        'isDone' => [TicketEvent::TYPE_STATUS_CHANGED, 'status'],
+        'status' => [TicketEvent::TYPE_STATUS_CHANGED, 'status'],
         'assignedTo' => [TicketEvent::TYPE_ASSIGNED, 'assigned_to'],
     ];
 
@@ -157,7 +158,11 @@ final readonly class TicketHistoryListener
                 default => null,
             },
             'dueDate' => $value instanceof \DateTimeInterface ? $value->format('d/m/Y') : 'Aucune',
-            'isDone' => is_bool($value) ? TicketEvent::statusLabel($value) : null,
+            'status' => match (true) {
+                $value instanceof TicketStatus => $value->label(),
+                is_string($value) => TicketStatus::tryFrom($value)?->label(),
+                default => null,
+            },
             'assignedTo' => $value instanceof User ? $value->getEmail() : 'Non assigné',
             'name', 'comment' => is_string($value) ? $value : null,
             default => null,

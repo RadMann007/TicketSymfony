@@ -2,7 +2,6 @@
 
 namespace App\Service;
 
-use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
 use App\Repository\TicketRepository;
@@ -39,46 +38,20 @@ final readonly class DashboardAnalytics
     {
         $today = $this->clock->now()->setTime(0, 0);
         $weeks = $this->emptyWeeks($today);
+        $weekList = array_values($weeks);
 
-        $durations = [];
-        $onTimeCount = 0;
-        $dueDateCount = 0;
-        $openTotal = 0;
-        $openCounts = array_fill_keys(
-            array_map(static fn (TicketPriority $priority): string => $priority->value, TicketPriority::cases()),
-            0,
+        // Une seule requête agrégée : on ne hydrate plus tous les tickets
+        // visibles (potentiellement toute la base pour un administrateur).
+        $aggregates = $this->tickets->aggregateAnalytics(
+            $user,
+            $seeAll,
+            array_map(static fn (array $week): DateTimeImmutable => $week['start'], $weekList),
         );
 
-        foreach ($this->tickets->findForAnalytics($user, $seeAll) as $ticket) {
-            $createdAt = $ticket->getCreatedAt();
-            $completedAt = $ticket->getCompletedAt();
-
-            if (null !== $createdAt) {
-                $this->incrementWeek($weeks, 'created', $createdAt);
-            }
-
-            if (null !== $completedAt) {
-                $this->incrementWeek($weeks, 'resolved', $completedAt);
-
-                if (null !== $createdAt) {
-                    $durations[] = ($completedAt->getTimestamp() - $createdAt->getTimestamp()) / 86400;
-                }
-
-                $dueDate = $ticket->getDueDate();
-                if (null !== $dueDate) {
-                    ++$dueDateCount;
-
-                    // Une échéance au jour J est respectée si la clôture a lieu ce jour-là.
-                    if ($completedAt < $dueDate->modify('+1 day')) {
-                        ++$onTimeCount;
-                    }
-                }
-            }
-
-            if (true !== $ticket->isDone()) {
-                ++$openCounts[$ticket->getPriority()->value];
-                ++$openTotal;
-            }
+        foreach ($weekList as $index => $week) {
+            $key = $week['start']->format('Y-m-d');
+            $weeks[$key]['created'] = $aggregates['createdPerWeek'][$index];
+            $weeks[$key]['resolved'] = $aggregates['resolvedPerWeek'][$index];
         }
 
         $maxWeekly = 1;
@@ -86,9 +59,10 @@ final readonly class DashboardAnalytics
             $maxWeekly = max($maxWeekly, $week['created'], $week['resolved']);
         }
 
+        $openTotal = $aggregates['openTotal'];
         $openByPriority = [];
         foreach (TicketPriority::cases() as $priority) {
-            $count = $openCounts[$priority->value];
+            $count = $aggregates['openByPriority'][$priority->value] ?? 0;
             $openByPriority[] = [
                 'priority' => $priority,
                 'count' => $count,
@@ -96,9 +70,15 @@ final readonly class DashboardAnalytics
             ];
         }
 
+        $resolvedCount = $aggregates['resolvedCount'];
+        $dueDateCount = $aggregates['dueDateCount'];
+        $onTimeCount = $aggregates['onTimeCount'];
+
         return [
-            'averageResolutionDays' => [] === $durations ? null : round(array_sum($durations) / \count($durations), 1),
-            'resolvedCount' => \count($durations),
+            'averageResolutionDays' => $resolvedCount > 0
+                ? round($aggregates['resolutionSeconds'] / 86400 / $resolvedCount, 1)
+                : null,
+            'resolvedCount' => $resolvedCount,
             'onTimeRate' => $dueDateCount > 0 ? (int) round($onTimeCount / $dueDateCount * 100) : null,
             'onTimeCount' => $onTimeCount,
             'dueDateCount' => $dueDateCount,
@@ -127,18 +107,6 @@ final readonly class DashboardAnalytics
         }
 
         return $weeks;
-    }
-
-    /**
-     * @param array<string, array{start: DateTimeImmutable, created: int, resolved: int}> $weeks
-     */
-    private function incrementWeek(array &$weeks, string $key, DateTimeImmutable $date): void
-    {
-        $weekKey = $this->weekStart($date)->format('Y-m-d');
-
-        if (isset($weeks[$weekKey])) {
-            ++$weeks[$weekKey][$key];
-        }
     }
 
     private function weekStart(DateTimeImmutable $date): DateTimeImmutable

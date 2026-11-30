@@ -9,6 +9,14 @@ use Symfony\Component\Scheduler\Schedule as SymfonySchedule;
 use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 
+/**
+ * Planifie le rappel quotidien des échéances à 8 h (Europe/Paris).
+ *
+ * En production, le scheduler n'exécute rien tout seul : un worker Messenger
+ * doit consommer la file `scheduler_default` :
+ *
+ *     php bin/console messenger:consume scheduler_default --time-limit=3600
+ */
 #[AsSchedule]
 class Schedule implements ScheduleProviderInterface
 {

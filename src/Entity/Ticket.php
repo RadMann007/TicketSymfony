@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use App\Repository\TicketRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -26,9 +27,9 @@ class Ticket
     #[Assert\Length(min:1, max: 255, minMessage: "Le titre doit au moins {{limit}} caracteres", maxMessage: "Le titre doit au max {{limit}} caracteres")]
     private ?string $name = null;
 
-    #[ORM\Column]
+    #[ORM\Column(length: 20, enumType: TicketStatus::class, options: ['default' => 'open'])]
     #[Groups(["getTickets"])]
-    private ?bool $isDone = null;
+    private TicketStatus $status = TicketStatus::Open;
 
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
@@ -102,16 +103,16 @@ class Ticket
         return $this;
     }
 
-    public function isDone(): ?bool
+    public function getStatus(): TicketStatus
     {
-        return $this->isDone;
+        return $this->status;
     }
 
-    public function setIsDone(bool $isDone): static
+    public function setStatus(TicketStatus $status): static
     {
-        $this->isDone = $isDone;
+        $this->status = $status;
 
-        if ($isDone) {
+        if (TicketStatus::Done === $status) {
             // Conserve la date de la première complétion si le ticket reste terminé.
             $this->completedAt ??= new \DateTimeImmutable();
         } else {
@@ -119,6 +120,14 @@ class Ticket
         }
 
         return $this;
+    }
+
+    /**
+     * Raccourci de lecture : un ticket est terminé si son statut vaut Done.
+     */
+    public function isDone(): bool
+    {
+        return TicketStatus::Done === $this->status;
     }
 
     public function getCreatedAt(): ?\DateTimeImmutable
@@ -174,7 +183,7 @@ class Ticket
      */
     public function isOverdue(): bool
     {
-        if (true === $this->isDone || null === $this->dueDate) {
+        if ($this->isDone() || null === $this->dueDate) {
             return false;
         }
 

@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Ticket;
 use App\Entity\User;
+use App\Enum\TicketStatus;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -41,7 +42,7 @@ final class DashboardControllerTest extends WebTestCase
     private function createTicket(
         User $owner,
         string $name,
-        bool $isDone = false,
+        TicketStatus $status = TicketStatus::Open,
         ?DateTimeImmutable $dueDate = null,
         ?DateTimeImmutable $createdAt = null,
         ?DateTimeImmutable $completedAt = null,
@@ -49,7 +50,7 @@ final class DashboardControllerTest extends WebTestCase
         $ticket = new Ticket();
         $ticket->setName($name);
         $ticket->setCreatedAt($createdAt ?? new DateTimeImmutable());
-        $ticket->setIsDone($isDone);
+        $ticket->setStatus($status);
 
         if (null !== $completedAt) {
             $ticket->setCompletedAt($completedAt);
@@ -68,8 +69,8 @@ final class DashboardControllerTest extends WebTestCase
     {
         $user = $this->createUser('alice@test.com');
 
-        $this->createTicket($user, 'Ticket en retard', false, new DateTimeImmutable('-2 days'));
-        $this->createTicket($user, 'Retard déjà réglé', true, new DateTimeImmutable('-2 days'));
+        $this->createTicket($user, 'Ticket en retard', TicketStatus::Open, new DateTimeImmutable('-2 days'));
+        $this->createTicket($user, 'Retard déjà réglé', TicketStatus::Done, new DateTimeImmutable('-2 days'));
 
         $this->client->loginUser($user);
         $this->client->request('GET', '/dashboard');
@@ -92,7 +93,7 @@ final class DashboardControllerTest extends WebTestCase
         $other = $this->createUser('bob@test.com');
 
         $this->createTicket($user, 'Mon ticket ouvert');
-        $this->createTicket($user, 'Mon ticket terminé', true);
+        $this->createTicket($user, 'Mon ticket terminé', TicketStatus::Done);
         $this->createTicket($other, 'Le ticket de Bob');
 
         $this->client->loginUser($user);
@@ -147,7 +148,7 @@ final class DashboardControllerTest extends WebTestCase
         $this->createTicket(
             $user,
             'Terminé en quatre jours',
-            true,
+            TicketStatus::Done,
             dueDate: $now->modify('-5 days'),
             createdAt: $now->modify('-10 days'),
             completedAt: $now->modify('-6 days'),
@@ -169,8 +170,8 @@ final class DashboardControllerTest extends WebTestCase
         $other = $this->createUser('bob@test.com');
         $now = new DateTimeImmutable();
 
-        $this->createTicket($user, 'Le mien', true, createdAt: $now->modify('-4 days'), completedAt: $now->modify('-2 days'));
-        $this->createTicket($other, 'Celui de Bob', true, createdAt: $now->modify('-40 days'), completedAt: $now->modify('-10 days'));
+        $this->createTicket($user, 'Le mien', TicketStatus::Done, createdAt: $now->modify('-4 days'), completedAt: $now->modify('-2 days'));
+        $this->createTicket($other, 'Celui de Bob', TicketStatus::Done, createdAt: $now->modify('-40 days'), completedAt: $now->modify('-10 days'));
 
         $this->client->loginUser($user);
         $this->client->request('GET', '/dashboard');
@@ -186,8 +187,8 @@ final class DashboardControllerTest extends WebTestCase
         $other = $this->createUser('bob@test.com');
         $now = new DateTimeImmutable();
 
-        $this->createTicket($admin, 'Ticket admin', true, createdAt: $now->modify('-3 days'), completedAt: $now->modify('-2 days'));
-        $this->createTicket($other, 'Ticket de Bob', true, createdAt: $now->modify('-9 days'), completedAt: $now->modify('-1 day'));
+        $this->createTicket($admin, 'Ticket admin', TicketStatus::Done, createdAt: $now->modify('-3 days'), completedAt: $now->modify('-2 days'));
+        $this->createTicket($other, 'Ticket de Bob', TicketStatus::Done, createdAt: $now->modify('-9 days'), completedAt: $now->modify('-1 day'));
 
         $this->client->loginUser($admin);
         $this->client->request('GET', '/dashboard');

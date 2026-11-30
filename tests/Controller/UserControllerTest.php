@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Ticket;
 use App\Entity\User;
+use App\Enum\TicketStatus;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -171,7 +172,7 @@ final class UserControllerTest extends WebTestCase
 
         $ticket = new Ticket();
         $ticket->setName('Ticket du compte cible');
-        $ticket->setIsDone(false);
+        $ticket->setStatus(TicketStatus::Open);
         $ticket->setCreatedAt(new DateTimeImmutable());
         $ticket->setOwner($target);
         $this->entityManager->persist($ticket);

@@ -5,6 +5,7 @@ namespace App\Tests\Service;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use App\Service\DashboardAnalytics;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -77,6 +78,24 @@ final class DashboardAnalyticsTest extends KernelTestCase
             $openCounts[$item['priority']->value] = $item['count'];
         }
         self::assertSame(['low' => 1, 'normal' => 1, 'high' => 1], $openCounts);
+    }
+
+    public function testDoneTicketWithoutCompletionDateIsNotCountedAsResolved(): void
+    {
+        $user = $this->createUser('alice@test.com');
+
+        // Cas des tickets terminés avant l'historique : date de clôture inconnue.
+        $ticket = $this->createTicket($user, 'Ancien ticket terminé', new DateTimeImmutable('2026-10-01 09:00'));
+        $ticket->setStatus(TicketStatus::Done);
+        $ticket->setCompletedAt(null);
+        $this->entityManager->flush();
+
+        $stats = $this->analytics->summarize($user, false);
+
+        self::assertSame(0, $stats['resolvedCount']);
+        self::assertNull($stats['averageResolutionDays']);
+        self::assertSame(0, $stats['dueDateCount']);
+        self::assertSame(0, $stats['openTotal']);
     }
 
     public function testSummarizeRestrictsRegularUsersToTheirTickets(): void
@@ -161,7 +180,7 @@ final class DashboardAnalyticsTest extends KernelTestCase
         $ticket->setCreatedAt($createdAt);
         $ticket->setPriority($priority);
         $ticket->setDueDate($dueDate);
-        $ticket->setIsDone(null !== $completedAt);
+        $ticket->setStatus(null !== $completedAt ? TicketStatus::Done : TicketStatus::Open);
 
         if (null !== $completedAt) {
             $ticket->setCompletedAt($completedAt);

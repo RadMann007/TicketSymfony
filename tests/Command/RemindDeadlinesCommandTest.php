@@ -4,17 +4,25 @@ namespace App\Tests\Command;
 
 use App\Entity\Ticket;
 use App\Entity\User;
+use App\Enum\TicketStatus;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Mime\Email;
 
 final class RemindDeadlinesCommandTest extends KernelTestCase
 {
     use MailerAssertionsTrait;
+
+    /**
+     * Date fige pour que les tests ne dépendent ni du jour réel ni du fuseau
+     * horaire de la machine.
+     */
+    private const NOW = '2026-11-25 10:00:00';
 
     private EntityManagerInterface $entityManager;
 
@@ -28,44 +36,75 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
         $this->entityManager->createQuery('DELETE FROM App\Entity\User')->execute();
     }
 
-    public function testRemindsOwnerAndAssigneeOfOverdueAndTomorrowTickets(): void
+    public function testSendsOneDigestPerRecipientForTomorrowAndYesterdayTickets(): void
     {
         $owner = $this->createUser('owner@test.com');
         $assignee = $this->createUser('assignee@test.com');
 
-        $this->createTicket($owner, 'Ticket en retard', new DateTimeImmutable('today -3 days'), assignedTo: $assignee);
-        $this->createTicket($owner, 'Ticket pour demain', new DateTimeImmutable('tomorrow'));
+        $overdue = $this->createTicket($owner, 'Ticket en retard', $this->dueDate(-1), assignedTo: $assignee);
+        $this->createTicket($owner, 'Ticket pour demain', $this->dueDate(1));
 
         $this->executeReminderCommand();
 
-        // En retard : propriétaire puis assigné ; demain : propriétaire seul.
-        self::assertEmailCount(3);
+        // Un seul e-mail par destinataire, même quand plusieurs tickets le concernent.
+        self::assertEmailCount(2);
 
-        $emails = self::getMailerMessages();
-        $recipients = array_map(
-            static fn (Email $email): string => $email->getTo()[0]->getAddress(),
-            $emails
+        $emails = $this->indexByRecipient(self::getMailerMessages());
+
+        self::assertArrayHasKey('owner@test.com', $emails);
+        self::assertArrayHasKey('assignee@test.com', $emails);
+
+        $ownerEmail = $emails['owner@test.com'];
+        $assigneeEmail = $emails['assignee@test.com'];
+
+        self::assertSame('Rappel : 2 tickets à échéance', $ownerEmail->getSubject());
+        self::assertEmailHtmlBodyContains($ownerEmail, 'Ticket en retard');
+        self::assertEmailHtmlBodyContains($ownerEmail, 'Ticket pour demain');
+
+        self::assertSame(
+            sprintf('Rappel ticket #%d : Ticket en retard (échéance dépassée de 1 jour(s))', (int) $overdue->getId()),
+            $assigneeEmail->getSubject(),
         );
-        self::assertSame(['owner@test.com', 'assignee@test.com', 'owner@test.com'], $recipients);
+        self::assertEmailHtmlBodyContains($assigneeEmail, 'Ticket en retard');
+        self::assertStringNotContainsString('Ticket pour demain', (string) $assigneeEmail->getHtmlBody());
 
-        $subjects = array_map(static fn (Email $email): string => (string) $email->getSubject(), $emails);
-        self::assertStringContainsString('Ticket en retard', $subjects[0]);
-        self::assertStringContainsString('échéance dépassée de 3 jour(s)', $subjects[0]);
-        self::assertStringContainsString('échéance dans 1 jour(s)', $subjects[2]);
+        self::assertSame('no-reply@ticket.local', $ownerEmail->getFrom()[0]->getAddress());
+    }
 
-        $overdueEmail = $emails[0];
-        self::assertSame('no-reply@ticket.local', $overdueEmail->getFrom()[0]->getAddress());
-        self::assertEmailHtmlBodyContains($overdueEmail, 'Ticket en retard');
-        self::assertEmailHtmlBodyContains($overdueEmail, '3 jour(s)');
+    public function testTomorrowReminderUsesConsistentWordingAndLinksToTicket(): void
+    {
+        $owner = $this->createUser('owner@test.com');
+        $ticket = $this->createTicket($owner, 'Ticket pour demain', $this->dueDate(1));
+        $ticketId = (int) $ticket->getId();
+
+        $tester = $this->executeReminderCommand();
+
+        self::assertEmailCount(1);
+        $email = self::getMailerMessage();
+        self::assertNotNull($email);
+
+        // Objet, corps et sortie console disent tous « demain ».
+        self::assertSame(
+            sprintf('Rappel ticket #%d : Ticket pour demain (échéance demain)', $ticketId),
+            $email->getSubject(),
+        );
+        self::assertEmailHtmlBodyContains($email, 'demain');
+        self::assertStringContainsString('échéance demain', $tester->getDisplay());
+
+        // Lien direct vers le ticket, généré depuis la commande (DEFAULT_URI).
+        self::assertEmailHtmlBodyContains($email, sprintf('http://localhost/ticket/%d/edit', $ticketId));
+
+        // Pas de prénom sur User : formule neutre.
+        self::assertEmailHtmlBodyContains($email, 'Bonjour,');
     }
 
     public function testDoesNotRemindFutureDoneOrDueTodayTickets(): void
     {
         $owner = $this->createUser('owner@test.com');
 
-        $this->createTicket($owner, 'Dans trois jours', new DateTimeImmutable('today +3 days'));
-        $this->createTicket($owner, 'Déjà terminé', new DateTimeImmutable('today -1 day'), isDone: true);
-        $this->createTicket($owner, 'Échéance aujourd\'hui', new DateTimeImmutable('today'));
+        $this->createTicket($owner, 'Dans trois jours', $this->dueDate(3));
+        $this->createTicket($owner, 'Déjà terminé', $this->dueDate(-1), status: TicketStatus::Done);
+        $this->createTicket($owner, 'Échéance aujourd\'hui', $this->dueDate(0));
         $this->createTicket($owner, 'Sans échéance', null);
 
         $tester = $this->executeReminderCommand();
@@ -74,15 +113,69 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
         self::assertStringContainsString('Aucun rappel', $tester->getDisplay());
     }
 
-    public function testSendsOnlyOneEmailWhenAssigneeIsOwner(): void
+    public function testDoesNotRemindEveryOverdueDay(): void
     {
         $owner = $this->createUser('owner@test.com');
 
-        $this->createTicket($owner, 'Ticket en retard', new DateTimeImmutable('today -1 day'), assignedTo: $owner);
+        // J+2 à J+6 : entre le rappel du lendemain et le rappel hebdomadaire.
+        foreach ([2, 3, 4, 5, 6] as $daysLate) {
+            $this->createTicket($owner, sprintf('Retard de %d jours', $daysLate), $this->dueDate(-$daysLate));
+        }
+
+        $tester = $this->executeReminderCommand();
+
+        self::assertEmailCount(0);
+        self::assertStringContainsString('Aucun rappel', $tester->getDisplay());
+    }
+
+    public function testRemindsAgainEverySevenDaysLate(): void
+    {
+        $owner = $this->createUser('owner@test.com');
+
+        $this->createTicket($owner, 'Retard hebdomadaire', $this->dueDate(-7));
+        $this->createTicket($owner, 'Retard de huit jours', $this->dueDate(-8));
 
         $this->executeReminderCommand();
 
         self::assertEmailCount(1);
+        $email = self::getMailerMessage();
+        self::assertNotNull($email);
+        self::assertEmailHtmlBodyContains($email, 'Retard hebdomadaire');
+        self::assertEmailHtmlBodyContains($email, '7 jour(s)');
+        self::assertStringNotContainsString('Retard de huit jours', (string) $email->getHtmlBody());
+    }
+
+    public function testSendsOnlyOneEmailWhenAssigneeIsOwner(): void
+    {
+        $owner = $this->createUser('owner@test.com');
+
+        $this->createTicket($owner, 'Ticket en retard', $this->dueDate(-1), assignedTo: $owner);
+
+        $this->executeReminderCommand();
+
+        self::assertEmailCount(1);
+    }
+
+    public function testRemindsInProgressTicketsToo(): void
+    {
+        $owner = $this->createUser('owner@test.com');
+
+        $this->createTicket($owner, 'En cours à relancer', $this->dueDate(-1), TicketStatus::InProgress);
+
+        $this->executeReminderCommand();
+
+        self::assertEmailCount(1);
+        $email = self::getMailerMessage();
+        self::assertNotNull($email);
+        self::assertEmailHtmlBodyContains($email, 'En cours à relancer');
+    }
+
+    /**
+     * Échéance exprimée en jours par rapport à la date figée du test.
+     */
+    private function dueDate(int $offsetDays): DateTimeImmutable
+    {
+        return (new DateTimeImmutable(self::NOW))->modify(sprintf('%+d day', $offsetDays))->setTime(0, 0);
     }
 
     private function createUser(string $email): User
@@ -101,13 +194,13 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
         User $owner,
         string $name,
         ?DateTimeImmutable $dueDate,
-        bool $isDone = false,
+        TicketStatus $status = TicketStatus::Open,
         ?User $assignedTo = null,
     ): Ticket {
         $ticket = new Ticket();
         $ticket->setName($name);
-        $ticket->setCreatedAt(new DateTimeImmutable());
-        $ticket->setIsDone($isDone);
+        $ticket->setCreatedAt(new DateTimeImmutable(self::NOW));
+        $ticket->setStatus($status);
         $ticket->setDueDate($dueDate);
         $ticket->setOwner($owner);
         $ticket->setAssignedTo($assignedTo);
@@ -118,8 +211,28 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
         return $ticket;
     }
 
+    /**
+     * @param list<Email> $emails
+     *
+     * @return array<string, Email>
+     */
+    private function indexByRecipient(array $emails): array
+    {
+        $indexed = [];
+
+        foreach ($emails as $email) {
+            $indexed[$email->getTo()[0]->getAddress()] = $email;
+        }
+
+        return $indexed;
+    }
+
     private function executeReminderCommand(): CommandTester
     {
+        // La commande lit l'heure via ClockInterface : on fige le service pour
+        // rendre le test indépendant de la date d'exécution.
+        static::getContainer()->set('clock', new MockClock(self::NOW));
+
         $application = new Application(self::$kernel);
         $tester = new CommandTester($application->find('app:tickets:remind-deadlines'));
         $tester->execute([]);
