@@ -71,7 +71,7 @@
                     {% for tag in tags %}
                         <tr class="border-b last:border-0">
                             <td class="px-4 py-3">
-                                <twig:Badge variant="{{ tag.color.badgeVariant }}">{{ tag.name }}</twig:Badge>
+                                <twig:Badge variant="secondary" class="{{ tag.color.badgeClass }}">{{ tag.name }}</twig:Badge>
                             </td>
                             <td class="px-4 py-3 tabular-nums text-muted-foreground">{{ usage[tag.id] ?? 0 }}</td>
                             <td class="px-4 py-3 text-right">

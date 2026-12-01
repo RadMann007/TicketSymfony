@@ -1081,6 +1081,31 @@ final class TicketControllerTest extends WebTestCase
         self::assertSelectorTextContains('body', 'Bug');
     }
 
+    /**
+     * La variante `destructive` du thème se lit comme du gris : une étiquette
+     * rouge doit porter ses propres classes, sinon le rouge ne ressort pas.
+     */
+    public function testRedTagIsRenderedInRed(): void
+    {
+        $user = $this->createUser();
+        $ticket = $this->createTicket($user, 'Ticket étiqueté');
+        $ticket->addTag($this->createTag('Bug', TagColor::Red));
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+
+        $classes = $this->client->getCrawler()
+            ->filter('[data-slot="badge"]')
+            ->reduce(static fn ($node): bool => 'Bug' === trim($node->text()))
+            ->attr('class');
+
+        self::assertStringContainsString('bg-red-100', (string) $classes);
+        self::assertStringContainsString('text-red-700', (string) $classes);
+    }
+
     public function testAdminCanFilterByOwner(): void
     {
         $admin = $this->createUser('admin@test.com', 'password', ['ROLE_ADMIN']);

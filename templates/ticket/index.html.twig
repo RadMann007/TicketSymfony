@@ -285,7 +285,7 @@
                                         {% if ticket.tags is not empty %}
                                             <div class="mt-1 flex flex-wrap gap-1">
                                                 {% for ticketTag in ticket.tags %}
-                                                    <twig:Badge variant="{{ ticketTag.color.badgeVariant }}" class="h-4 px-1.5 text-[10px]">{{ ticketTag.name }}</twig:Badge>
+                                                    <twig:Badge variant="secondary" class="h-4 px-1.5 text-[10px] {{ ticketTag.color.badgeClass }}">{{ ticketTag.name }}</twig:Badge>
                                                 {% endfor %}
                                             </div>
                                         {% endif %}
