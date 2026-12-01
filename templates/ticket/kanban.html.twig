@@ -11,6 +11,7 @@
         owner: owner,
         from: createdFrom ? createdFrom|date('Y-m-d') : null,
         to: createdTo ? createdTo|date('Y-m-d') : null,
+        tag: tag,
     } %}
 
     <div class="mx-auto w-full max-w-7xl px-4 py-6">
@@ -44,10 +45,10 @@
         </div>
 
         {% set selectClass = 'h-9 min-w-0 truncate rounded-lg border border-input bg-transparent px-2.5 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30' %}
-        {% set hasAnyFilter = q or priority or overdue or assignee is not null or owner is not null or createdFrom or createdTo %}
+        {% set hasAnyFilter = q or priority or tag or overdue or assignee is not null or owner is not null or createdFrom or createdTo %}
 
         {# Filtres #}
-        <form method="get" action="{{ path('ticket.kanban') }}"
+        <form method="get" action="{{ path('ticket.kanban') }}" data-turbo="false"
               class="mb-4 flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2 shadow-sm xl:flex-row xl:items-center">
             <div class="relative min-w-0 flex-1">
                 <twig:ux:icon name="lucide:search"
@@ -74,6 +75,16 @@
                            class="size-3.5 rounded border-input accent-destructive">
                     En retard
                 </label>
+
+                {% if tags is not empty %}
+                    <label for="kanban-tag" class="sr-only">Étiquette</label>
+                    <select id="kanban-tag" name="tag" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
+                        <option value="">Toutes étiquettes</option>
+                        {% for availableTag in tags %}
+                            <option value="{{ availableTag.id }}" {{ tag == availableTag.id ? 'selected' }}>{{ availableTag.name }}</option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
 
                 {% if isAdmin %}
                     <label for="kanban-assignee" class="sr-only">Assigné à</label>
@@ -168,6 +179,14 @@
                                     <p class="mt-2 truncate text-[11px] text-muted-foreground">
                                         Assigné à {{ ticket.assignedTo.email }}
                                     </p>
+                                {% endif %}
+
+                                {% if ticket.tags is not empty %}
+                                    <div class="mt-2 flex flex-wrap gap-1">
+                                        {% for ticketTag in ticket.tags %}
+                                            <twig:Badge variant="{{ ticketTag.color.badgeVariant }}" class="h-4 px-1.5 text-[10px]">{{ ticketTag.name }}</twig:Badge>
+                                        {% endfor %}
+                                    </div>
                                 {% endif %}
                             </article>
                         {% endfor %}

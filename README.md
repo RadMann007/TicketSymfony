@@ -26,6 +26,16 @@ php bin/console messenger:consume scheduler_default --time-limit=3600
 En production, lancer ce worker en service (systemd, Supervisor…) et le
 redémarrer à chaque déploiement. Sans ce worker, aucun rappel n'est envoyé.
 
+## Étiquettes
+
+Le vocabulaire est partagé et géré par les administrateurs sur `/admin/tags`
+(nom + couleur). Les autres utilisateurs se contentent de cocher les étiquettes
+existantes sur un ticket, sans pouvoir en créer.
+
+La liste et le Kanban se filtrent par étiquette (`?tag=<id>`), et l'export CSV
+ajoute une colonne « Étiquettes ». Supprimer une étiquette la retire des tickets
+qui la portaient, sans supprimer les tickets.
+
 ## Tests
 
 ```bash

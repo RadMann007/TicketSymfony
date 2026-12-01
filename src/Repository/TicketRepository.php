@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entity\Tag;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
@@ -61,6 +62,7 @@ class TicketRepository extends ServiceEntityRepository
         ?User $owner = null,
         ?DateTimeImmutable $createdFrom = null,
         ?DateTimeImmutable $createdTo = null,
+        ?Tag $tag = null,
         bool $seeAll = false,
     ): array {
         $qb = $this->createQueryBuilder('t');
@@ -107,6 +109,11 @@ class TicketRepository extends ServiceEntityRepository
             $createdTo = $createdTo->modify('+1 day');
             $qb->andWhere('t.createdAt < :createdTo')
                 ->setParameter('createdTo', $createdTo);
+        }
+
+        if (null !== $tag) {
+            $qb->andWhere(':tag MEMBER OF t.tags')
+                ->setParameter('tag', $tag);
         }
 
         $this->applySort($qb, $sort);

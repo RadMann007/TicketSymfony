@@ -138,6 +138,8 @@
                     {{ form_errors(form.status) }}
                 </div>
 
+                {% include 'ticket/_tags_field.html.twig' %}
+
                 <div class="flex flex-wrap items-center gap-2">
                     <twig:Button type="submit" variant="default">
                         Enregistrer les modifications

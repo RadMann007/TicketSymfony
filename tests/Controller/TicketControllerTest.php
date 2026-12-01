@@ -4,9 +4,11 @@ namespace App\Tests\Controller;
 
 use App\Entity\Attachment;
 use App\Entity\Comment;
+use App\Entity\Tag;
 use App\Entity\Ticket;
 use App\Entity\TicketEvent;
 use App\Entity\User;
+use App\Enum\TagColor;
 use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
 use App\Repository\AttachmentRepository;
@@ -16,6 +18,7 @@ use App\Service\AttachmentStorage;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Form;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -32,7 +35,33 @@ final class TicketControllerTest extends WebTestCase
         $this->passwordHasher = static::getContainer()->get(UserPasswordHasherInterface::class);
 
         $this->entityManager->createQuery('DELETE FROM App\Entity\Ticket')->execute();
+        $this->entityManager->createQuery('DELETE FROM App\Entity\Tag')->execute();
         $this->entityManager->createQuery('DELETE FROM App\Entity\User')->execute();
+    }
+
+    private function tickTag(Form $form, Tag $tag, bool $checked = true): void
+    {
+        foreach ($form['ticket[tags]'] as $field) {
+            if (in_array((string) $tag->getId(), $field->availableOptionValues(), true)) {
+                $checked ? $field->tick() : $field->untick();
+
+                return;
+            }
+        }
+
+        self::fail(sprintf('Étiquette #%d absente du formulaire.', $tag->getId()));
+    }
+
+    private function createTag(string $name = 'Bug', TagColor $color = TagColor::Red): Tag
+    {
+        $tag = new Tag();
+        $tag->setName($name);
+        $tag->setColor($color);
+
+        $this->entityManager->persist($tag);
+        $this->entityManager->flush();
+
+        return $tag;
     }
 
     private function createUser(string $email = 'user@test.com', string $password = 'password', array $roles = []): User
@@ -695,29 +724,32 @@ final class TicketControllerTest extends WebTestCase
 
         $csv = (string) $this->client->getResponse()->getContent();
 
+        $lines = preg_split('/\r\n|\n/', trim($csv));
+        // Les colonnes sont repérées par leur en-tête : l'ordre du CSV peut
+        // évoluer sans casser le test.
+        $headers = str_getcsv((string) array_shift($lines), ';', '"', '');
+        // La première colonne porte le BOM UTF-8 ajouté pour Excel.
+        $headers[0] = ltrim($headers[0], "\xEF\xBB\xBF");
         $rows = [];
-        foreach (preg_split('/\r\n|\n/', trim($csv)) as $i => $line) {
-            if ($i === 0) {
-                continue; // header
-            }
-
-            $row = str_getcsv($line, ';', '"', '');
-            $rows[(int) $row[0]] = $row;
+        foreach ($lines as $line) {
+            $values = str_getcsv($line, ';', '"', '');
+            $row = array_combine($headers, $values);
+            $rows[(int) $row['ID']] = $row;
         }
 
         $maliciousRow = $rows[$malicious->getId()];
-        self::assertSame("'=cmd|' /C calc'!A0", $maliciousRow[1]);
-        self::assertSame("'@SUM(1+1)", $maliciousRow[3]);
+        self::assertSame("'=cmd|' /C calc'!A0", $maliciousRow['Nom']);
+        self::assertSame("'@SUM(1+1)", $maliciousRow['Commentaire']);
 
         $normalRow = $rows[$normal->getId()];
-        self::assertSame('Ticket normal', $normalRow[1]);
-        self::assertSame('Commentaire normal', $normalRow[3]);
-        self::assertSame('Normale', $normalRow[5]);
-        self::assertSame('', $normalRow[6]);
+        self::assertSame('Ticket normal', $normalRow['Nom']);
+        self::assertSame('Commentaire normal', $normalRow['Commentaire']);
+        self::assertSame('Normale', $normalRow['Priorité']);
+        self::assertSame('', $normalRow['Échéance']);
 
         $datedRow = $rows[$dated->getId()];
-        self::assertSame('Haute', $datedRow[5]);
-        self::assertSame('31/12/2026', $datedRow[6]);
+        self::assertSame('Haute', $datedRow['Priorité']);
+        self::assertSame('31/12/2026', $datedRow['Échéance']);
     }
 
     public function testUploadAndDeleteAttachment(): void
@@ -928,6 +960,127 @@ final class TicketControllerTest extends WebTestCase
         self::assertSelectorTextNotContains('body', 'Ticket ancien');
     }
 
+    public function testIndexFiltersByTag(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $tagged = $this->createTicket($user, 'Ticket étiqueté');
+        $tagged->addTag($bug);
+        $this->createTicket($user, 'Ticket sans étiquette');
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['tag' => (string) $bug->getId()]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Ticket étiqueté');
+        self::assertSelectorTextNotContains('body', 'Ticket sans étiquette');
+    }
+
+    public function testTagFilterIsDisplayedAndRemovable(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['tag' => (string) $bug->getId()]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('[data-filter-chips]', 'Étiquette : Bug');
+
+        // Le select garde l'étiquette choisie, et la pastille la retire seule.
+        self::assertSame(
+            (string) $bug->getId(),
+            $this->client->getCrawler()->filter('select[name="tag"] option[selected]')->attr('value'),
+        );
+        self::assertContains('/', $this->client->getCrawler()
+            ->filter('[data-filter-chips] a[href]')
+            ->each(static fn ($link): ?string => $link->attr('href')));
+    }
+
+    public function testTagFilterSurvivesStatusChange(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $ticket = $this->createTicket($user, 'Ticket étiqueté');
+        $ticket->addTag($bug);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $crawler = $this->client->request('GET', '/', ['tag' => (string) $bug->getId()]);
+        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+            '_token' => $token,
+            '_tag' => (string) $bug->getId(),
+        ]);
+
+        self::assertResponseRedirects('/?tag=' . $bug->getId());
+    }
+
+    public function testCreateTicketStoresSelectedTags(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $this->createTag('Amélioration', TagColor::Green);
+
+        $this->client->loginUser($user);
+        $crawler = $this->client->request('GET', '/ticket/new');
+        $form = $crawler->selectButton('Ajouter le ticket')->form();
+        $form['ticket[name]'] = 'Ticket avec étiquette';
+        $this->tickTag($form, $bug);
+
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/');
+
+        $tickets = static::getContainer()->get(TicketRepository::class)->findByOwner($user);
+        $tags = $tickets[0]->getTags();
+        self::assertCount(1, $tags);
+        self::assertSame('Bug', $tags->first()->getName());
+    }
+
+    public function testEditTicketCanAddAndRemoveTags(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $improvement = $this->createTag('Amélioration', TagColor::Green);
+        $ticket = $this->createTicket($user, 'Ticket étiqueté');
+        $ticket->addTag($bug);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $form = $crawler->selectButton('Enregistrer les modifications')->form();
+        $this->tickTag($form, $bug, false);
+        $this->tickTag($form, $improvement);
+
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+
+        $this->entityManager->clear();
+        $updated = static::getContainer()->get(TicketRepository::class)->find($ticket->getId());
+        self::assertSame(
+            ['Amélioration'],
+            $updated->getTags()->map(static fn (Tag $tag): ?string => $tag->getName())->toArray(),
+        );
+    }
+
+    public function testIndexDisplaysTicketTags(): void
+    {
+        $user = $this->createUser();
+        $ticket = $this->createTicket($user, 'Ticket étiqueté');
+        $ticket->addTag($this->createTag('Bug'));
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Bug');
+    }
+
     public function testAdminCanFilterByOwner(): void
     {
         $admin = $this->createUser('admin@test.com', 'password', ['ROLE_ADMIN']);
@@ -962,6 +1115,104 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Ticket assigné à Y');
         self::assertSelectorTextNotContains('body', 'Ticket sans assigné');
+    }
+
+    /**
+     * Le formulaire de filtre doit réafficher toutes les valeurs reçues : c'est
+     * ce qui donne l'impression que « le filtre disparaît » quand ce n'est pas
+     * le cas.
+     */
+    public function testFilterFormKeepsEverySubmittedValue(): void
+    {
+        $admin = $this->createUser('admin@test.com', 'password', ['ROLE_ADMIN']);
+        $assignee = $this->createUser('alice@test.com');
+
+        $this->client->loginUser($admin);
+        $this->client->request('GET', '/', [
+            'q' => 'menu',
+            'priority' => 'high',
+            'overdue' => '1',
+            'tri' => 'due',
+            'status' => 'open',
+            'assignee' => (string) $assignee->getId(),
+            'owner' => (string) $admin->getId(),
+            'from' => '2026-11-01',
+            'to' => '2026-12-01',
+        ]);
+
+        self::assertResponseIsSuccessful();
+
+        $crawler = $this->client->getCrawler();
+
+        self::assertSame('menu', $crawler->filter('input[name="q"]')->attr('value'));
+        self::assertSame('high', $crawler->filter('select[name="priority"] option[selected]')->attr('value'));
+        self::assertSame('due', $crawler->filter('select[name="tri"] option[selected]')->attr('value'));
+        self::assertSame('open', $crawler->filter('select[name="status"] option[selected]')->attr('value'));
+        self::assertSame((string) $assignee->getId(), $crawler->filter('select[name="assignee"] option[selected]')->attr('value'));
+        self::assertSame((string) $admin->getId(), $crawler->filter('select[name="owner"] option[selected]')->attr('value'));
+        self::assertSame('2026-11-01', $crawler->filter('input[name="from"]')->attr('value'));
+        self::assertSame('2026-12-01', $crawler->filter('input[name="to"]')->attr('value'));
+        self::assertCheckboxChecked('overdue');
+
+        // Le panneau « Filtres avancés » reste déplié quand un de ses filtres est actif.
+        self::assertNotNull($crawler->filter('form[method="get"] details[open]')->attr('open'));
+    }
+
+    /**
+     * Turbo réécrivait la visite du formulaire GET et l'URL pouvait revenir à
+     * « / », ce qui vidait les filtres. La filtration doit rester une vraie
+     * navigation : l'URL est la source de vérité, rechargeable et partageable.
+     */
+    public function testFilterFormIsNotInterceptedByTurbo(): void
+    {
+        $user = $this->createUser();
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $this->client->getCrawler()->filter('form[method="get"][data-turbo="false"]'));
+    }
+
+    public function testActiveFiltersAreListedAndRemovableOneByOne(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Menu kanban');
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['q' => 'menu', 'priority' => 'high']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('[data-filter-chips]', '« menu »');
+        self::assertSelectorTextContains('[data-filter-chips]', 'Priorité : Haute');
+
+        $hrefs = $this->client->getCrawler()
+            ->filter('[data-filter-chips] a[href]')
+            ->each(static fn ($link): ?string => $link->attr('href'));
+
+        // Chaque pastille ne retire que son propre paramètre.
+        self::assertContains('/?priority=high', $hrefs);
+        self::assertContains('/?q=menu', $hrefs);
+    }
+
+    public function testActiveFiltersDescribeStatusAssigneeOwnerAndPeriod(): void
+    {
+        $admin = $this->createUser('admin@test.com', 'password', ['ROLE_ADMIN']);
+        $owner = $this->createUser('owner@test.com');
+
+        $this->client->loginUser($admin);
+        $this->client->request('GET', '/', [
+            'status' => 'in_progress',
+            'assignee' => 'none',
+            'owner' => (string) $owner->getId(),
+            'from' => '2026-11-01',
+            'to' => '2026-12-01',
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('[data-filter-chips]', 'Statut : En cours');
+        self::assertSelectorTextContains('[data-filter-chips]', 'Non assignés');
+        self::assertSelectorTextContains('[data-filter-chips]', 'Propriétaire : owner@test.com');
+        self::assertSelectorTextContains('[data-filter-chips]', 'Créés du 01/11/2026 au 01/12/2026');
     }
 
     public function testKanbanRequiresAuthentication(): void

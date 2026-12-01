@@ -1,0 +1,96 @@
+{% extends 'layout/dashboard.html.twig' %}
+
+{% block title %}Gestion des étiquettes{% endblock %}
+
+{% block page_content %}
+    <div class="mx-auto w-full max-w-5xl px-4 py-10">
+        <div class="mb-6">
+            <h1 class="text-3xl font-bold tracking-tight">Étiquettes</h1>
+            <p class="mt-2 text-sm text-muted-foreground">
+                Le vocabulaire est partagé : les utilisateurs cochent ensuite les étiquettes
+                existantes sur leurs tickets.
+            </p>
+        </div>
+
+        {% for message in app.flashes('success') %}
+            <div class="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{{ message }}</div>
+        {% endfor %}
+        {% for message in app.flashes('error') %}
+            <div class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ message }}</div>
+        {% endfor %}
+
+        <div class="mb-6 rounded-xl border bg-card p-4 shadow-sm">
+            {{ form_start(form) }}
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="min-w-48 flex-1 space-y-2">
+                        {{ form_label(form.name, null, {
+                            label_attr: { class: 'text-sm font-medium leading-none' }
+                        }) }}
+                        {{ form_widget(form.name, {
+                            attr: {
+                                class: 'flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30'
+                            }
+                        }) }}
+                    </div>
+
+                    <div class="w-40 space-y-2">
+                        {{ form_label(form.color, null, {
+                            label_attr: { class: 'text-sm font-medium leading-none' }
+                        }) }}
+                        {{ form_widget(form.color, {
+                            attr: {
+                                class: 'flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30'
+                            }
+                        }) }}
+                    </div>
+
+                    <twig:Button type="submit" variant="default">
+                        Ajouter l'étiquette
+                    </twig:Button>
+                </div>
+
+                <div class="mt-2 space-y-1">
+                    {{ form_errors(form.name) }}
+                    {{ form_errors(form.color) }}
+                </div>
+
+                {{ form_widget(form._token) }}
+            {{ form_end(form, {render_rest: false}) }}
+        </div>
+
+        <div class="overflow-hidden rounded-xl border bg-card shadow-sm">
+            <table class="w-full text-sm">
+                <thead class="border-b bg-muted/50">
+                    <tr>
+                        <th class="px-4 py-3 text-left">Étiquette</th>
+                        <th class="px-4 py-3 text-left">Tickets</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tag in tags %}
+                        <tr class="border-b last:border-0">
+                            <td class="px-4 py-3">
+                                <twig:Badge variant="{{ tag.color.badgeVariant }}">{{ tag.name }}</twig:Badge>
+                            </td>
+                            <td class="px-4 py-3 tabular-nums text-muted-foreground">{{ usage[tag.id] ?? 0 }}</td>
+                            <td class="px-4 py-3 text-right">
+                                <a href="{{ path('admin.tag.edit', {id: tag.id}) }}" class="text-primary hover:underline mr-3">Modifier</a>
+                                <form method="post" action="{{ path('admin.tag.delete', {id: tag.id}) }}" class="inline">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('delete_tag' ~ tag.id) }}">
+                                    <button type="submit" class="text-destructive hover:underline">Supprimer</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="3" class="px-4 py-10 text-center text-sm text-muted-foreground">
+                                Aucune étiquette pour le moment.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endblock %}

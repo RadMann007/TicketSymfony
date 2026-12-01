@@ -79,11 +79,21 @@ class Ticket
     #[ORM\OrderBy(['createdAt' => 'ASC'])]
     private Collection $attachments;
 
+    /**
+     * @var Collection<int, Tag>
+     */
+    #[ORM\ManyToMany(targetEntity: Tag::class, inversedBy: 'tickets')]
+    #[ORM\JoinTable(name: 'ticket_tag')]
+    #[ORM\OrderBy(['name' => 'ASC'])]
+    #[Groups(["getTickets"])]
+    private Collection $tags;
+
     public function __construct()
     {
         $this->comments = new ArrayCollection();
         $this->events = new ArrayCollection();
         $this->attachments = new ArrayCollection();
+        $this->tags = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -287,6 +297,30 @@ class Ticket
                 $attachment->setTicket(null);
             }
         }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, Tag>
+     */
+    public function getTags(): Collection
+    {
+        return $this->tags;
+    }
+
+    public function addTag(Tag $tag): static
+    {
+        if (!$this->tags->contains($tag)) {
+            $this->tags->add($tag);
+        }
+
+        return $this;
+    }
+
+    public function removeTag(Tag $tag): static
+    {
+        $this->tags->removeElement($tag);
 
         return $this;
     }

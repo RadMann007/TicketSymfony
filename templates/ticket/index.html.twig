@@ -13,6 +13,7 @@
         owner: owner,
         from: createdFrom ? createdFrom|date('Y-m-d') : null,
         to: createdTo ? createdTo|date('Y-m-d') : null,
+        tag: tag,
     } %}
     <div class="mx-auto w-full max-w-6xl px-4 py-6">
 
@@ -54,10 +55,13 @@
         {% set selectClass = 'h-9 min-w-0 truncate rounded-lg border border-input bg-transparent px-2.5 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30' %}
         {% set advancedCount = (status != 'all' ? 1 : 0) + (assignee is not null ? 1 : 0) + (owner is not null ? 1 : 0) + (createdFrom or createdTo ? 1 : 0) %}
         {% set hasAdvanced = advancedCount > 0 %}
-        {% set hasAnyFilter = q or priority or overdue or sort != 'recent' or hasAdvanced %}
+        {% set hasAnyFilter = q or priority or tag or overdue or sort != 'recent' or hasAdvanced %}
 
         {# Recherche et filtres #}
-        <form method="get" action="{{ path('ticket.index') }}"
+        {# data-turbo="false" : la filtration est une vraie navigation GET. Turbo
+           réécrivait sinon la visite et l'URL pouvait revenir à « / », ce qui
+           faisait disparaître les filtres. L'URL reste la source de vérité. #}
+        <form method="get" action="{{ path('ticket.index') }}" data-turbo="false"
               class="mb-4 min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
 
             {# Barre principale : recherche, filtres rapides, actions #}
@@ -88,6 +92,17 @@
                                class="size-3.5 rounded border-input accent-destructive">
                         En retard
                     </label>
+
+                    {% if tags is not empty %}
+                        <label for="filter-tag" class="sr-only">Étiquette</label>
+                        <select id="filter-tag" name="tag"
+                                class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
+                            <option value="">Toutes étiquettes</option>
+                            {% for availableTag in tags %}
+                                <option value="{{ availableTag.id }}" {{ tag == availableTag.id ? 'selected' }}>{{ availableTag.name }}</option>
+                            {% endfor %}
+                        </select>
+                    {% endif %}
 
                     <label for="filter-sort" class="sr-only">Trier les tickets</label>
                     <select id="filter-sort" name="tri"
@@ -194,6 +209,28 @@
             </details>
         </form>
 
+        {# Filtres actifs : rappel permanent de ce qui restreint la liste #}
+        {% if activeFilters %}
+            <div class="mb-4 flex flex-wrap items-center gap-1.5" data-filter-chips>
+                <span class="text-xs font-medium text-muted-foreground">Filtres actifs</span>
+                {% for activeFilter in activeFilters %}
+                    {% set withoutFilter = filterParams|filter((value, key) => key not in activeFilter.params) %}
+                    <twig:Badge variant="secondary" class="gap-1 ps-2 pe-1">
+                        {{ activeFilter.label }}
+                        <a href="{{ path('ticket.index', withoutFilter) }}"
+                           class="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                           title="Retirer le filtre {{ activeFilter.label }}"
+                           aria-label="Retirer le filtre {{ activeFilter.label }}">
+                            <twig:ux:icon name="lucide:x" class="size-3" />
+                        </a>
+                    </twig:Badge>
+                {% endfor %}
+                <twig:Button as="a" href="{{ path('ticket.index') }}" variant="ghost" size="xs">
+                    Tout effacer
+                </twig:Button>
+            </div>
+        {% endif %}
+
         {# Liste des tickets #}
         <div class="overflow-hidden rounded-xl border bg-card shadow-sm">
             {% if pagination.getTotalItemCount() == 0 %}
@@ -244,6 +281,14 @@
                                            class="block truncate text-sm font-medium leading-tight hover:underline">
                                             {{ ticket.name }}
                                         </a>
+
+                                        {% if ticket.tags is not empty %}
+                                            <div class="mt-1 flex flex-wrap gap-1">
+                                                {% for ticketTag in ticket.tags %}
+                                                    <twig:Badge variant="{{ ticketTag.color.badgeVariant }}" class="h-4 px-1.5 text-[10px]">{{ ticketTag.name }}</twig:Badge>
+                                                {% endfor %}
+                                            </div>
+                                        {% endif %}
 
                                         <p class="mt-0.5 truncate text-xs text-muted-foreground"
                                            title="#{{ ticket.id }} · {{ ticket.createdAt|date('d/m/Y à H:i') }} · {{ ticket.owner.email }}{% if ticket.assignedTo %} → {{ ticket.assignedTo.email }}{% else %} · non assigné{% endif %}{% if ticket.comment %} · {{ ticket.comment }}{% endif %}">

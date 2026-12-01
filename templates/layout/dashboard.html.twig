@@ -108,6 +108,16 @@
                                         <span>Utilisateurs</span>
                                     </twig:Sidebar:MenuButton>
                                 </twig:Sidebar:MenuItem>
+
+                                <twig:Sidebar:MenuItem>
+                                    <twig:Sidebar:MenuButton as="a"
+                                                             href="{{ path('admin.tag.index') }}"
+                                                             :active="route starts with 'admin.tag.'"
+                                                             tooltip="Gestion des étiquettes">
+                                        <twig:ux:icon name="lucide:tags" aria-hidden="true" />
+                                        <span>Étiquettes</span>
+                                    </twig:Sidebar:MenuButton>
+                                </twig:Sidebar:MenuItem>
                             </twig:Sidebar:Menu>
                         </twig:Sidebar:GroupContent>
                     </twig:Sidebar:Group>
