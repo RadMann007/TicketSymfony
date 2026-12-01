@@ -2,9 +2,11 @@
 
 namespace App\Repository;
 
+use App\Entity\Tag;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
@@ -54,21 +56,18 @@ class TicketRepository extends ServiceEntityRepository
         ?TicketPriority $priority = null,
         bool $overdueOnly = false,
         string $sort = self::SORT_RECENT,
-        ?bool $isDone = null,
+        ?TicketStatus $status = null,
         ?User $assignee = null,
         bool $unassignedOnly = false,
         ?User $owner = null,
         ?DateTimeImmutable $createdFrom = null,
         ?DateTimeImmutable $createdTo = null,
+        ?Tag $tag = null,
         bool $seeAll = false,
     ): array {
         $qb = $this->createQueryBuilder('t');
 
-        if (!$seeAll) {
-            $qb->andWhere('(t.owner = :user OR t.assignedTo = :user)')
-                ->setParameter('user', $user);
-        }
-
+        $this->applyVisibility($qb, $user, $seeAll);
         $this->applySearch($qb, $q);
 
         if (null !== $priority) {
@@ -77,15 +76,16 @@ class TicketRepository extends ServiceEntityRepository
         }
 
         if ($overdueOnly) {
-            $qb->andWhere('t.isDone = false')
+            $qb->andWhere('t.status != :done')
                 ->andWhere('t.dueDate IS NOT NULL')
                 ->andWhere('t.dueDate < :today')
+                ->setParameter('done', TicketStatus::Done)
                 ->setParameter('today', new DateTimeImmutable('today'));
         }
 
-        if (null !== $isDone) {
-            $qb->andWhere('t.isDone = :isDone')
-                ->setParameter('isDone', $isDone);
+        if (null !== $status) {
+            $qb->andWhere('t.status = :status')
+                ->setParameter('status', $status);
         }
 
         if ($unassignedOnly) {
@@ -111,6 +111,11 @@ class TicketRepository extends ServiceEntityRepository
                 ->setParameter('createdTo', $createdTo);
         }
 
+        if (null !== $tag) {
+            $qb->andWhere(':tag MEMBER OF t.tags')
+                ->setParameter('tag', $tag);
+        }
+
         $this->applySort($qb, $sort);
 
         return $qb->getQuery()->getResult();
@@ -122,6 +127,20 @@ class TicketRepository extends ServiceEntityRepository
             $qb->andWhere('(t.name LIKE :q OR t.comment LIKE :q)')
                 ->setParameter('q', '%' . $q . '%');
         }
+    }
+
+    /**
+     * Restreint la requête aux tickets visibles par l'utilisateur, sauf si
+     * celui-ci peut tout voir (administrateur).
+     */
+    private function applyVisibility(QueryBuilder $qb, User $user, bool $seeAll): void
+    {
+        if ($seeAll) {
+            return;
+        }
+
+        $qb->andWhere('(t.owner = :user OR t.assignedTo = :user)')
+            ->setParameter('user', $user);
     }
 
     private function applySort(QueryBuilder $qb, string $sort): void
@@ -142,16 +161,16 @@ class TicketRepository extends ServiceEntityRepository
         $qb->addOrderBy('t.id', 'DESC');
     }
 
-    public function countByOwnerAndStatus(User $owner, ?bool $isDone = null): int
+    public function countByOwnerAndStatus(User $owner, ?TicketStatus $status = null): int
     {
         $qb = $this->createQueryBuilder('t')
             ->select('COUNT(t.id)')
             ->andWhere('t.owner = :owner')
             ->setParameter('owner', $owner);
 
-        if ($isDone !== null) {
-            $qb->andWhere('t.isDone = :isDone')
-                ->setParameter('isDone', $isDone);
+        if (null !== $status) {
+            $qb->andWhere('t.status = :status')
+                ->setParameter('status', $status);
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();
@@ -179,16 +198,16 @@ class TicketRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    public function countAssignedTo(User $user, ?bool $isDone = null): int
+    public function countAssignedTo(User $user, ?TicketStatus $status = null): int
     {
         $qb = $this->createQueryBuilder('t')
             ->select('COUNT(t.id)')
             ->andWhere('t.assignedTo = :user')
             ->setParameter('user', $user);
 
-        if ($isDone !== null) {
-            $qb->andWhere('t.isDone = :isDone')
-                ->setParameter('isDone', $isDone);
+        if (null !== $status) {
+            $qb->andWhere('t.status = :status')
+                ->setParameter('status', $status);
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();
@@ -202,13 +221,181 @@ class TicketRepository extends ServiceEntityRepository
         return (int) $this->createQueryBuilder('t')
             ->select('COUNT(t.id)')
             ->andWhere('(t.owner = :user OR t.assignedTo = :user)')
-            ->andWhere('t.isDone = false')
+            ->andWhere('t.status != :done')
             ->andWhere('t.dueDate IS NOT NULL')
             ->andWhere('t.dueDate < :today')
             ->setParameter('user', $user)
+            ->setParameter('done', TicketStatus::Done)
             ->setParameter('today', new DateTimeImmutable('today'))
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * Tickets non terminés à rappeler aujourd'hui.
+     *
+     * Règle : un rappel la veille de l'échéance (J-1), un le lendemain (J+1),
+     * puis un par semaine (J+7, J+14…). Sans cette périodicité, un ticket
+     * oublié générerait un e-mail par jour indéfiniment.
+     *
+     * Les tickets dus aujourd'hui sont exclus : ils ont déjà fait l'objet du
+     * rappel de la veille.
+     *
+     * Le filtrage périodique se fait en PHP : la différence relative à la date
+     * du jour n'est pas exprimable en DQL portable.
+     *
+     * @return list<Ticket>
+     */
+    public function findDeadlineReminders(DateTimeImmutable $today): array
+    {
+        $tickets = $this->createQueryBuilder('t')
+            ->addSelect('o', 'a')
+            ->leftJoin('t.owner', 'o')
+            ->leftJoin('t.assignedTo', 'a')
+            ->andWhere('t.status != :done')
+            ->andWhere('t.dueDate IS NOT NULL')
+            ->andWhere('t.dueDate <= :tomorrow')
+            ->setParameter('tomorrow', $today->modify('+1 day'))
+            ->setParameter('done', TicketStatus::Done)
+            ->orderBy('t.dueDate', 'ASC')
+            ->addOrderBy('t.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return array_values(array_filter(
+            $tickets,
+            static fn (Ticket $ticket): bool => self::isReminderDay($today, $ticket->getDueDate()),
+        ));
+    }
+
+    /**
+     * Vrai si l'échéance tombe un jour de rappel : demain, hier, ou un
+     * multiple de sept jours de retard.
+     */
+    private static function isReminderDay(DateTimeImmutable $today, ?DateTimeImmutable $dueDate): bool
+    {
+        if (null === $dueDate) {
+            return false;
+        }
+
+        $daysUntilDue = (int) $today->diff($dueDate)->format('%r%a');
+
+        // Rappel de la veille.
+        if (1 === $daysUntilDue) {
+            return true;
+        }
+
+        $daysLate = -$daysUntilDue;
+
+        // Rappel du lendemain, puis hebdomadaire.
+        return $daysLate >= 1 && (1 === $daysLate || 0 === $daysLate % 7);
+    }
+
+    /**
+     * Agrégats du tableau de bord, calculés en base pour ne pas charger tous
+     * les tickets visibles à chaque affichage.
+     *
+     * Le SQL est volontairement spécifique à MySQL (TIMESTAMPDIFF, DATE_ADD) :
+     * l'application cible MySQL 8 et les agrégats d'intervalle ne sont pas
+     * exprimables en DQL portable.
+     *
+     * @param list<DateTimeImmutable> $weekStarts débuts des semaines affichées, du plus ancien au plus récent
+     *
+     * @return array{
+     *     resolvedCount: int,
+     *     resolutionSeconds: int,
+     *     onTimeCount: int,
+     *     dueDateCount: int,
+     *     openTotal: int,
+     *     openByPriority: array<string, int>,
+     *     createdPerWeek: list<int>,
+     *     resolvedPerWeek: list<int>
+     * }
+     */
+    public function aggregateAnalytics(User $user, bool $seeAll, array $weekStarts): array
+    {
+        $connection = $this->getEntityManager()->getConnection();
+
+        $createdSelects = [];
+        $resolvedSelects = [];
+        $params = [];
+
+        foreach (array_values($weekStarts) as $index => $start) {
+            $end = $start->modify('+1 week');
+
+            $createdSelects[] = sprintf(
+                'SUM(CASE WHEN t.created_at >= :createdStart%d AND t.created_at < :createdEnd%d THEN 1 ELSE 0 END) AS created%d',
+                $index,
+                $index,
+                $index,
+            );
+            $resolvedSelects[] = sprintf(
+                'SUM(CASE WHEN t.completed_at >= :resolvedStart%d AND t.completed_at < :resolvedEnd%d THEN 1 ELSE 0 END) AS resolved%d',
+                $index,
+                $index,
+                $index,
+            );
+
+            $params['createdStart'.$index] = $start->format('Y-m-d H:i:s');
+            $params['createdEnd'.$index] = $end->format('Y-m-d H:i:s');
+            $params['resolvedStart'.$index] = $start->format('Y-m-d H:i:s');
+            $params['resolvedEnd'.$index] = $end->format('Y-m-d H:i:s');
+        }
+
+        if ($seeAll) {
+            $visibility = '1 = 1';
+        } else {
+            $visibility = '(t.owner_id = :userId OR t.assigned_to_id = :userId)';
+            $params['userId'] = (int) $user->getId();
+        }
+
+        $sql = sprintf(
+            <<<'SQL'
+                SELECT
+                    COUNT(t.completed_at) AS resolvedCount,
+                    COALESCE(SUM(CASE WHEN t.completed_at IS NOT NULL AND t.created_at IS NOT NULL
+                        THEN TIMESTAMPDIFF(SECOND, t.created_at, t.completed_at) ELSE 0 END), 0) AS resolutionSeconds,
+                    COALESCE(SUM(CASE WHEN t.completed_at IS NOT NULL AND t.due_date IS NOT NULL
+                        AND t.completed_at < DATE_ADD(t.due_date, INTERVAL 1 DAY) THEN 1 ELSE 0 END), 0) AS onTimeCount,
+                    COALESCE(SUM(CASE WHEN t.completed_at IS NOT NULL AND t.due_date IS NOT NULL THEN 1 ELSE 0 END), 0) AS dueDateCount,
+                    COALESCE(SUM(CASE WHEN t.status <> 'done' THEN 1 ELSE 0 END), 0) AS openTotal,
+                    COALESCE(SUM(CASE WHEN t.status <> 'done' AND t.priority = 'low' THEN 1 ELSE 0 END), 0) AS openLow,
+                    COALESCE(SUM(CASE WHEN t.status <> 'done' AND t.priority = 'normal' THEN 1 ELSE 0 END), 0) AS openNormal,
+                    COALESCE(SUM(CASE WHEN t.status <> 'done' AND t.priority = 'high' THEN 1 ELSE 0 END), 0) AS openHigh,
+                    %s,
+                    %s
+                FROM ticket t
+                WHERE %s
+                SQL,
+            implode(",\n", $createdSelects),
+            implode(",\n", $resolvedSelects),
+            $visibility,
+        );
+
+        $row = $connection->fetchAssociative($sql, $params) ?: [];
+
+        $createdPerWeek = [];
+        $resolvedPerWeek = [];
+
+        foreach (array_keys(array_values($weekStarts)) as $index) {
+            $createdPerWeek[] = (int) ($row['created'.$index] ?? 0);
+            $resolvedPerWeek[] = (int) ($row['resolved'.$index] ?? 0);
+        }
+
+        return [
+            'resolvedCount' => (int) ($row['resolvedCount'] ?? 0),
+            'resolutionSeconds' => (int) ($row['resolutionSeconds'] ?? 0),
+            'onTimeCount' => (int) ($row['onTimeCount'] ?? 0),
+            'dueDateCount' => (int) ($row['dueDateCount'] ?? 0),
+            'openTotal' => (int) ($row['openTotal'] ?? 0),
+            'openByPriority' => [
+                TicketPriority::Low->value => (int) ($row['openLow'] ?? 0),
+                TicketPriority::Normal->value => (int) ($row['openNormal'] ?? 0),
+                TicketPriority::High->value => (int) ($row['openHigh'] ?? 0),
+            ],
+            'createdPerWeek' => $createdPerWeek,
+            'resolvedPerWeek' => $resolvedPerWeek,
+        ];
     }
 
     public function countAll(): int
@@ -219,12 +406,25 @@ class TicketRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
     }
 
-    public function countByStatus(bool $isDone): int
+    public function countByStatus(TicketStatus $status): int
     {
         return (int) $this->createQueryBuilder('t')
             ->select('COUNT(t.id)')
-            ->andWhere('t.isDone = :isDone')
-            ->setParameter('isDone', $isDone)
+            ->andWhere('t.status = :status')
+            ->setParameter('status', $status)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Tickets non terminés (ouverts ou en cours).
+     */
+    public function countNotDone(): int
+    {
+        return (int) $this->createQueryBuilder('t')
+            ->select('COUNT(t.id)')
+            ->andWhere('t.status != :done')
+            ->setParameter('done', TicketStatus::Done)
             ->getQuery()
             ->getSingleScalarResult();
     }
@@ -239,9 +439,10 @@ class TicketRepository extends ServiceEntityRepository
                 'u.id AS ownerId',
                 'u.email AS email',
                 'COUNT(t.id) AS total',
-                'SUM(CASE WHEN t.isDone = true THEN 1 ELSE 0 END) AS done'
+                'SUM(CASE WHEN t.status = :done THEN 1 ELSE 0 END) AS done'
             )
             ->join('t.owner', 'u')
+            ->setParameter('done', TicketStatus::Done)
             ->groupBy('u.id, u.email')
             ->getQuery()
             ->getArrayResult();

@@ -72,6 +72,16 @@
 
                             <twig:Sidebar:MenuItem>
                                 <twig:Sidebar:MenuButton as="a"
+                                                         href="{{ path('ticket.kanban') }}"
+                                                         :active="route == 'ticket.kanban'"
+                                                         tooltip="Tableau Kanban">
+                                    <twig:ux:icon name="lucide:layers" aria-hidden="true" />
+                                    <span>Kanban</span>
+                                </twig:Sidebar:MenuButton>
+                            </twig:Sidebar:MenuItem>
+
+                            <twig:Sidebar:MenuItem>
+                                <twig:Sidebar:MenuButton as="a"
                                                          href="{{ path('ticket.new') }}"
                                                          :active="route == 'ticket.new'"
                                                          tooltip="Nouveau ticket">
@@ -96,6 +106,16 @@
                                                              tooltip="Gestion des utilisateurs">
                                         <twig:ux:icon name="lucide:users" aria-hidden="true" />
                                         <span>Utilisateurs</span>
+                                    </twig:Sidebar:MenuButton>
+                                </twig:Sidebar:MenuItem>
+
+                                <twig:Sidebar:MenuItem>
+                                    <twig:Sidebar:MenuButton as="a"
+                                                             href="{{ path('admin.tag.index') }}"
+                                                             :active="route starts with 'admin.tag.'"
+                                                             tooltip="Gestion des étiquettes">
+                                        <twig:ux:icon name="lucide:tags" aria-hidden="true" />
+                                        <span>Étiquettes</span>
                                     </twig:Sidebar:MenuButton>
                                 </twig:Sidebar:MenuItem>
                             </twig:Sidebar:Menu>

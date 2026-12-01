@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use App\Repository\TicketRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -26,12 +27,16 @@ class Ticket
     #[Assert\Length(min:1, max: 255, minMessage: "Le titre doit au moins {{limit}} caracteres", maxMessage: "Le titre doit au max {{limit}} caracteres")]
     private ?string $name = null;
 
-    #[ORM\Column]
+    #[ORM\Column(length: 20, enumType: TicketStatus::class, options: ['default' => 'open'])]
     #[Groups(["getTickets"])]
-    private ?bool $isDone = null;
+    private TicketStatus $status = TicketStatus::Open;
 
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
+
+    #[ORM\Column(nullable: true)]
+    #[Groups(["getTickets"])]
+    private ?\DateTimeImmutable $completedAt = null;
 
     #[ORM\Column(length: 10, enumType: TicketPriority::class, options: ['default' => 'normal'])]
     #[Groups(["getTickets"])]
@@ -74,11 +79,21 @@ class Ticket
     #[ORM\OrderBy(['createdAt' => 'ASC'])]
     private Collection $attachments;
 
+    /**
+     * @var Collection<int, Tag>
+     */
+    #[ORM\ManyToMany(targetEntity: Tag::class, inversedBy: 'tickets')]
+    #[ORM\JoinTable(name: 'ticket_tag')]
+    #[ORM\OrderBy(['name' => 'ASC'])]
+    #[Groups(["getTickets"])]
+    private Collection $tags;
+
     public function __construct()
     {
         $this->comments = new ArrayCollection();
         $this->events = new ArrayCollection();
         $this->attachments = new ArrayCollection();
+        $this->tags = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -98,16 +113,31 @@ class Ticket
         return $this;
     }
 
-    public function isDone(): ?bool
+    public function getStatus(): TicketStatus
     {
-        return $this->isDone;
+        return $this->status;
     }
 
-    public function setIsDone(bool $isDone): static
+    public function setStatus(TicketStatus $status): static
     {
-        $this->isDone = $isDone;
+        $this->status = $status;
+
+        if (TicketStatus::Done === $status) {
+            // Conserve la date de la première complétion si le ticket reste terminé.
+            $this->completedAt ??= new \DateTimeImmutable();
+        } else {
+            $this->completedAt = null;
+        }
 
         return $this;
+    }
+
+    /**
+     * Raccourci de lecture : un ticket est terminé si son statut vaut Done.
+     */
+    public function isDone(): bool
+    {
+        return TicketStatus::Done === $this->status;
     }
 
     public function getCreatedAt(): ?\DateTimeImmutable
@@ -118,6 +148,18 @@ class Ticket
     public function setCreatedAt(\DateTimeImmutable $createdAt): static
     {
         $this->createdAt = $createdAt;
+
+        return $this;
+    }
+
+    public function getCompletedAt(): ?\DateTimeImmutable
+    {
+        return $this->completedAt;
+    }
+
+    public function setCompletedAt(?\DateTimeImmutable $completedAt): static
+    {
+        $this->completedAt = $completedAt;
 
         return $this;
     }
@@ -151,7 +193,7 @@ class Ticket
      */
     public function isOverdue(): bool
     {
-        if (true === $this->isDone || null === $this->dueDate) {
+        if ($this->isDone() || null === $this->dueDate) {
             return false;
         }
 
@@ -255,6 +297,30 @@ class Ticket
                 $attachment->setTicket(null);
             }
         }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, Tag>
+     */
+    public function getTags(): Collection
+    {
+        return $this->tags;
+    }
+
+    public function addTag(Tag $tag): static
+    {
+        if (!$this->tags->contains($tag)) {
+            $this->tags->add($tag);
+        }
+
+        return $this;
+    }
+
+    public function removeTag(Tag $tag): static
+    {
+        $this->tags->removeElement($tag);
 
         return $this;
     }

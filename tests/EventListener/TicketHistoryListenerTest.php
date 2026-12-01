@@ -6,6 +6,7 @@ use App\Entity\Ticket;
 use App\Entity\TicketEvent;
 use App\Entity\User;
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use App\Repository\TicketEventRepository;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -40,7 +41,7 @@ final class TicketHistoryListenerTest extends KernelTestCase
 
         $ticket = new Ticket();
         $ticket->setName('Ticket initial');
-        $ticket->setIsDone(false);
+        $ticket->setStatus(TicketStatus::Open);
         $ticket->setCreatedAt(new DateTimeImmutable());
         $ticket->setOwner($owner);
 
@@ -51,7 +52,7 @@ final class TicketHistoryListenerTest extends KernelTestCase
         $ticket->setName('Ticket renommé');
         $ticket->setPriority(TicketPriority::High);
         $ticket->setDueDate(new DateTimeImmutable('2027-03-01'));
-        $ticket->setIsDone(true);
+        $ticket->setStatus(TicketStatus::InProgress);
         $this->entityManager->flush();
 
         $events = static::getContainer()->get(TicketEventRepository::class)->findBy(['ticket' => $ticket->getId()]);
@@ -74,8 +75,8 @@ final class TicketHistoryListenerTest extends KernelTestCase
         self::assertSame('Aucune', $byType[TicketEvent::TYPE_DUE_DATE_CHANGED]->getOldValue());
         self::assertSame('01/03/2027', $byType[TicketEvent::TYPE_DUE_DATE_CHANGED]->getNewValue());
 
-        self::assertSame('En cours', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getOldValue());
-        self::assertSame('Terminé', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getNewValue());
+        self::assertSame('Ouvert', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getOldValue());
+        self::assertSame('En cours', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getNewValue());
     }
 
     private function purge(): void

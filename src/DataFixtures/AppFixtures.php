@@ -3,9 +3,12 @@
 namespace App\DataFixtures;
 
 use App\Entity\Comment;
+use App\Entity\Tag;
 use App\Entity\Ticket;
 use App\Entity\User;
+use App\Enum\TagColor;
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
 use DateTimeImmutable;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
@@ -30,7 +33,8 @@ final class AppFixtures extends Fixture
     public function load(ObjectManager $manager): void
     {
         $users = $this->loadUsers($manager);
-        $this->loadTickets($manager, $users);
+        $tags = $this->loadTags($manager);
+        $this->loadTickets($manager, $users, $tags);
 
         $manager->flush();
     }
@@ -64,9 +68,41 @@ final class AppFixtures extends Fixture
     }
 
     /**
-     * @param list<User> $users
+     * Vocabulaire partagé, géré ensuite depuis /admin/tags.
+     *
+     * @return list<Tag>
      */
-    private function loadTickets(ObjectManager $manager, array $users): void
+    private function loadTags(ObjectManager $manager): array
+    {
+        $definitions = [
+            'Bug' => TagColor::Red,
+            'Amélioration' => TagColor::Green,
+            'Documentation' => TagColor::Slate,
+            'Performance' => TagColor::Amber,
+            'Interface' => TagColor::Slate,
+            'API' => TagColor::Amber,
+            'Sécurité' => TagColor::Red,
+        ];
+
+        $tags = [];
+
+        foreach ($definitions as $name => $color) {
+            $tag = new Tag();
+            $tag->setName($name);
+            $tag->setColor($color);
+
+            $manager->persist($tag);
+            $tags[] = $tag;
+        }
+
+        return $tags;
+    }
+
+    /**
+     * @param list<User> $users
+     * @param list<Tag>  $tags
+     */
+    private function loadTickets(ObjectManager $manager, array $users, array $tags): void
     {
         $titles = [
             "Refonte de la page d'accueil",
@@ -138,8 +174,12 @@ final class AppFixtures extends Fixture
             $ticket->setName($titles[$i]);
             $ticket->setComment(mt_rand(1, 4) === 1 ? null : $comments[array_rand($comments)]);
 
-            // Les tickets les plus récents restent ouverts pour rendre le dashboard vivant.
-            $ticket->setIsDone($i >= 5 && mt_rand(1, 100) <= 55);
+        $isDone = $i >= 5 && mt_rand(1, 100) <= 55;
+        $ticket->setStatus(match (true) {
+            $isDone => TicketStatus::Done,
+            mt_rand(1, 100) <= 35 => TicketStatus::InProgress,
+            default => TicketStatus::Open,
+        });
 
             // Priorités pondérées : surtout des tickets normaux, quelques urgences.
             $priorities = [
@@ -151,11 +191,17 @@ final class AppFixtures extends Fixture
             $ticket->setPriority($priorities[array_rand($priorities)]);
 
             $daysAgo = $i < 5 ? $i : mt_rand(5, 89);
-            $ticket->setCreatedAt(
-                (new DateTimeImmutable('today'))
-                    ->modify(sprintf('-%d days', $daysAgo))
-                    ->setTime(mt_rand(8, 18), mt_rand(0, 59))
-            );
+            $createdAt = (new DateTimeImmutable('today'))
+                ->modify(sprintf('-%d days', $daysAgo))
+                ->setTime(mt_rand(8, 18), mt_rand(0, 59));
+            $ticket->setCreatedAt($createdAt);
+
+            // Un ticket terminé a une date de complétion plausible, postérieure à sa création.
+            if ($ticket->isDone()) {
+                $completedAt = $createdAt->modify(sprintf('+%d days', mt_rand(1, 21)));
+                $now = new DateTimeImmutable();
+                $ticket->setCompletedAt($completedAt > $now ? $now : $completedAt);
+            }
 
             // Les tickets ouverts ont une échéance, dont une partie déjà dépassée.
             if (!$ticket->isDone()) {
@@ -172,6 +218,13 @@ final class AppFixtures extends Fixture
             if (mt_rand(1, 100) <= 66) {
                 $candidates = array_values(array_filter($users, static fn ($user) => $user !== $owner));
                 $ticket->setAssignedTo($candidates[array_rand($candidates)]);
+            }
+
+            // Une à trois étiquettes par ticket, prises dans le vocabulaire partagé.
+            $tagCount = mt_rand(1, 3);
+            shuffle($tags);
+            for ($t = 0; $t < $tagCount; ++$t) {
+                $ticket->addTag($tags[$t]);
             }
 
             $manager->persist($ticket);

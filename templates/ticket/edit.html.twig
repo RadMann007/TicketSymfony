@@ -10,11 +10,7 @@
             <div>
                 <div class="flex flex-wrap items-center gap-2">
                     <h1 class="text-3xl font-bold tracking-tight">Modifier le ticket</h1>
-                    {% if ticket.isDone %}
-                        <twig:Badge variant="success">Terminé</twig:Badge>
-                    {% else %}
-                        <twig:Badge variant="warning">En cours</twig:Badge>
-                    {% endif %}
+                    <twig:Badge variant="{{ ticket.status.badgeVariant }}">{{ ticket.status.label }}</twig:Badge>
                     <twig:Badge variant="{{ ticket.priority.badgeVariant }}">Priorité {{ ticket.priority.label|lower }}</twig:Badge>
                     {% if ticket.isOverdue %}
                         <twig:Badge variant="destructive">En retard</twig:Badge>
@@ -128,22 +124,21 @@
                     </div>
                 {% endif %}
 
-                <div class="mb-6">
-                    <twig:Field:Group>
-                        <twig:Field orientation="horizontal">
-                            <twig:Checkbox
-                                id="{{ form.isDone.vars.id }}"
-                                name="{{ form.isDone.vars.full_name }}"
-                                value="1"
-                                :checked="form.isDone.vars.checked"
-                            />
-                            <twig:Field:Label for="{{ form.isDone.vars.id }}">
-                                Marquer comme terminé
-                            </twig:Field:Label>
-                        </twig:Field>
-                    </twig:Field:Group>
-                    {{ form_errors(form.isDone) }}
+                <div class="mb-6 space-y-2">
+                    {{ form_label(form.status, null, {
+                        label_attr: { class: 'text-sm font-medium leading-none' }
+                    }) }}
+
+                    {{ form_widget(form.status, {
+                        attr: {
+                            class: 'flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30'
+                        }
+                    }) }}
+
+                    {{ form_errors(form.status) }}
                 </div>
+
+                {% include 'ticket/_tags_field.html.twig' %}
 
                 <div class="flex flex-wrap items-center gap-2">
                     <twig:Button type="submit" variant="default">

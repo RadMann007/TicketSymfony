@@ -3,12 +3,14 @@
 namespace App\Form;
 
 use App\Entity\Ticket;
+use App\Entity\Tag;
 use App\Entity\User;
 use App\Enum\TicketPriority;
+use App\Enum\TicketStatus;
+use App\Repository\TagRepository;
 use App\Repository\UserRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
-use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
@@ -26,9 +28,10 @@ class TicketType extends AbstractType
                 'label' => 'Nom du ticket',
                 'attr' => ['placeholder' => 'Ordi en panne...']
             ])
-            ->add('isDone', CheckboxType::class, [
-                'label' => 'Terminé ?',
-                'required' => false,
+            ->add('status', EnumType::class, [
+                'class' => TicketStatus::class,
+                'label' => 'Statut',
+                'choice_label' => static fn (TicketStatus $status): string => $status->label(),
             ])
             ->add('priority', EnumType::class, [
                 'class' => TicketPriority::class,
@@ -44,6 +47,18 @@ class TicketType extends AbstractType
             ])
             ->add('comment', TextareaType::class, [
                 'label' => 'Commentaire'
+            ])
+            ->add('tags', EntityType::class, [
+                'class' => Tag::class,
+                'label' => 'Étiquettes',
+                'required' => false,
+                'multiple' => true,
+                'expanded' => true,
+                'choice_label' => 'name',
+                'query_builder' => static fn (TagRepository $repository) => $repository
+                    ->createQueryBuilder('t')
+                    ->orderBy('t.name', 'ASC'),
+                'help' => 'Les étiquettes disponibles sont gérées par un administrateur.',
             ])
         ;
 

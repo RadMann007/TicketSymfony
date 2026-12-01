@@ -1,0 +1,203 @@
+{% extends 'layout/dashboard.html.twig' %}
+
+{% block title %}Tableau Kanban{% endblock %}
+
+{% block page_content %}
+    {% set filterParams = {
+        q: q,
+        priority: priority ? priority.value : null,
+        overdue: overdue ? 1 : null,
+        assignee: assignee,
+        owner: owner,
+        from: createdFrom ? createdFrom|date('Y-m-d') : null,
+        to: createdTo ? createdTo|date('Y-m-d') : null,
+        tag: tag,
+    } %}
+
+    <div class="mx-auto w-full max-w-7xl px-4 py-6">
+
+        {# Messages flash #}
+        {% for message in app.flashes('success') %}
+            <twig:Alert class="mb-4 flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+                <twig:ux:icon name="lucide:info" class="size-4 shrink-0" />
+                <twig:Alert:Description>{{ message }}</twig:Alert:Description>
+            </twig:Alert>
+        {% endfor %}
+
+        {# En-tête #}
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-semibold tracking-tight">Tableau Kanban</h1>
+                <p class="mt-0.5 text-sm text-muted-foreground">
+                    Glissez une carte d'une colonne à l'autre pour changer son statut.
+                </p>
+            </div>
+            <div class="flex items-center gap-2">
+                <twig:Button as="a" href="{{ path('ticket.index', filterParams) }}" variant="outline" size="sm">
+                    <twig:ux:icon name="lucide:list" class="mr-1.5 size-3.5" />
+                    Liste
+                </twig:Button>
+                <twig:Button as="a" href="{{ path('ticket.new') }}" variant="default" size="sm">
+                    <twig:ux:icon name="lucide:plus" class="mr-1.5 size-3.5" />
+                    Nouveau ticket
+                </twig:Button>
+            </div>
+        </div>
+
+        {% set selectClass = 'h-9 min-w-0 truncate rounded-lg border border-input bg-transparent px-2.5 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30' %}
+        {% set hasAnyFilter = q or priority or tag or overdue or assignee is not null or owner is not null or createdFrom or createdTo %}
+
+        {# Filtres #}
+        <form method="get" action="{{ path('ticket.kanban') }}" data-turbo="false"
+              class="mb-4 flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2 shadow-sm xl:flex-row xl:items-center">
+            <div class="relative min-w-0 flex-1">
+                <twig:ux:icon name="lucide:search"
+                              class="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <twig:Input
+                    name="q"
+                    value="{{ q }}"
+                    placeholder="Rechercher un ticket..."
+                    class="h-9 w-full pl-8 text-sm"
+                />
+            </div>
+
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <label for="kanban-priority" class="sr-only">Priorité</label>
+                <select id="kanban-priority" name="priority" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
+                    <option value="">Toutes priorités</option>
+                    {% for value, label in {'high': 'Haute', 'normal': 'Normale', 'low': 'Basse'} %}
+                        <option value="{{ value }}" {{ priority and priority.value == value ? 'selected' }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+
+                <label class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input px-2.5 text-xs transition-colors hover:bg-muted/50 has-checked:border-destructive/40 has-checked:bg-destructive/5 has-checked:text-destructive">
+                    <input type="checkbox" name="overdue" value="1" {{ overdue ? 'checked' }}
+                           class="size-3.5 rounded border-input accent-destructive">
+                    En retard
+                </label>
+
+                {% if tags is not empty %}
+                    <label for="kanban-tag" class="sr-only">Étiquette</label>
+                    <select id="kanban-tag" name="tag" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
+                        <option value="">Toutes étiquettes</option>
+                        {% for availableTag in tags %}
+                            <option value="{{ availableTag.id }}" {{ tag == availableTag.id ? 'selected' }}>{{ availableTag.name }}</option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
+
+                {% if isAdmin %}
+                    <label for="kanban-assignee" class="sr-only">Assigné à</label>
+                    <select id="kanban-assignee" name="assignee" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
+                        <option value="">Tous les assignés</option>
+                        <option value="none" {{ assignee == 'none' ? 'selected' }}>Non assignés</option>
+                        {% for u in users %}
+                            <option value="{{ u.id }}" {{ assignee == u.id ? 'selected' }}>{{ u.email }}</option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
+
+                <twig:Button type="submit" size="sm" class="h-9">
+                    <twig:ux:icon name="lucide:filter" class="mr-1.5 size-3.5" />
+                    Filtrer
+                </twig:Button>
+
+                {% if hasAnyFilter %}
+                    <twig:Button as="a" href="{{ path('ticket.kanban') }}" variant="ghost" size="sm" class="h-9"
+                                 title="Réinitialiser les filtres">
+                        <twig:ux:icon name="lucide:x" class="mr-1.5 size-3.5" />
+                        Effacer
+                    </twig:Button>
+                {% endif %}
+            </div>
+        </form>
+
+        {# Tableau #}
+        <div class="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3"
+             data-controller="kanban"
+             data-action="dragstart->kanban#dragStart dragend->kanban#dragEnd dragover->kanban#dragOver dragleave->kanban#dragLeave drop->kanban#drop">
+
+            {# Message d'erreur (drag & drop) #}
+            <div class="col-span-full hidden rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                 data-kanban-target="error" role="alert"></div>
+
+            {% for status in statuses %}
+                {% set items = columns[status.value] %}
+                {% set dotClass = status.value == 'open' ? 'bg-slate-400' : (status.value == 'in_progress' ? 'bg-amber-500' : 'bg-emerald-500') %}
+
+                <section class="flex min-h-48 min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm lg:max-h-[calc(100vh-18rem)]"
+                         data-kanban-target="column" data-status="{{ status.value }}">
+                    <header class="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-4 py-3">
+                        <div class="flex items-center gap-2">
+                            <span class="size-2 rounded-full {{ dotClass }}" aria-hidden="true"></span>
+                            <h2 class="text-sm font-semibold">{{ status.label }}</h2>
+                        </div>
+                        <span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground"
+                              data-kanban-target="count">{{ items|length }}</span>
+                    </header>
+
+                    <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain p-2 transition-colors"
+                         data-kanban-target="dropzone" data-status="{{ status.value }}">
+
+                        {% for ticket in items %}
+                            <article class="group min-w-0 rounded-lg border bg-background p-3 shadow-xs transition-shadow hover:shadow-sm
+                                            {{ is_granted('TICKET_TOGGLE', ticket) ? 'cursor-grab active:cursor-grabbing' : '' }}"
+                                     draggable="{{ is_granted('TICKET_TOGGLE', ticket) ? 'true' : 'false' }}"
+                                     data-kanban-target="card"
+                                     data-ticket-id="{{ ticket.id }}"
+                                     data-status="{{ status.value }}"
+                                     data-update-url="{{ path('ticket.status', {id: ticket.id}) }}"
+                                     data-token="{{ csrf_token('status' ~ ticket.id) }}"
+                                     data-label="{{ status.label }}">
+                                <div class="flex items-start justify-between gap-2">
+                                    <a href="{{ path('ticket.edit', {id: ticket.id}) }}" class="min-w-0 flex-1">
+                                        <p class="truncate text-sm font-medium leading-tight hover:underline">{{ ticket.name }}</p>
+                                        <p class="mt-1 truncate text-xs text-muted-foreground">
+                                            <span class="font-mono">#{{ ticket.id }}</span>
+                                            <span class="mx-1 text-muted-foreground/50">·</span>{{ ticket.owner.email }}
+                                        </p>
+                                    </a>
+                                    <span class="mt-1 size-2 shrink-0 rounded-full {{ ticket.priority.value == 'high' ? 'bg-red-500' : (ticket.priority.value == 'normal' ? 'bg-amber-500' : 'bg-slate-400') }}"
+                                          title="Priorité {{ ticket.priority.label|lower }}" aria-hidden="true"></span>
+                                </div>
+
+                                <div class="mt-2.5 flex flex-wrap items-center gap-2">
+                                    <twig:Badge variant="{{ ticket.priority.badgeVariant }}">{{ ticket.priority.label }}</twig:Badge>
+
+                                    <span class="flex items-center gap-1 text-[11px] {{ ticket.isOverdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground' }}"
+                                          {% if ticket.isOverdue %}title="Échéance dépassée"{% endif %}>
+                                        <twig:ux:icon name="lucide:calendar" class="size-3" aria-hidden="true" />
+                                        {{ ticket.dueDate ? ticket.dueDate|date('d/m/Y') : 'Sans échéance' }}
+                                    </span>
+
+                                    {% if ticket.isOverdue %}
+                                        <twig:Badge variant="destructive">En retard</twig:Badge>
+                                    {% endif %}
+                                </div>
+
+                                {% if ticket.assignedTo %}
+                                    <p class="mt-2 truncate text-[11px] text-muted-foreground">
+                                        Assigné à {{ ticket.assignedTo.email }}
+                                    </p>
+                                {% endif %}
+
+                                {% if ticket.tags is not empty %}
+                                    <div class="mt-2 flex flex-wrap gap-1">
+                                        {% for ticketTag in ticket.tags %}
+                                            <twig:Badge variant="secondary" class="h-4 px-1.5 text-[10px] {{ ticketTag.color.badgeClass }}">{{ ticketTag.name }}</twig:Badge>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            </article>
+                        {% endfor %}
+
+                        <p class="{{ items is empty ? '' : 'hidden' }} rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground"
+                           data-kanban-target="empty">
+                            Aucun ticket
+                        </p>
+                    </div>
+                </section>
+            {% endfor %}
+        </div>
+    </div>
+{% endblock %}

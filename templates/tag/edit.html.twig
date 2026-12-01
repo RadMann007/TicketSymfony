@@ -1,0 +1,60 @@
+{% extends 'layout/dashboard.html.twig' %}
+
+{% block title %}Modifier une étiquette{% endblock %}
+
+{% block page_content %}
+    <div class="mx-auto max-w-md px-4 py-10">
+        <div class="mb-8">
+            <h1 class="text-3xl font-bold tracking-tight">Modifier l'étiquette</h1>
+            <p class="mt-2 text-sm text-muted-foreground">
+                Renommer une étiquette met à jour tous les tickets qui la portent.
+            </p>
+        </div>
+
+        {% for message in app.flashes('success') %}
+            <div class="mb-6 flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+                <span class="text-lg leading-none">✅</span>
+                <span>{{ message }}</span>
+            </div>
+        {% endfor %}
+
+        <div class="rounded-xl border bg-card p-6 shadow-sm">
+            {{ form_start(form) }}
+                <div class="mb-5 space-y-2">
+                    {{ form_label(form.name, null, {
+                        label_attr: { class: 'text-sm font-medium leading-none' }
+                    }) }}
+                    {{ form_widget(form.name, {
+                        attr: {
+                            class: 'flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30'
+                        }
+                    }) }}
+                    {{ form_errors(form.name) }}
+                </div>
+
+                <div class="mb-6 space-y-2">
+                    {{ form_label(form.color, null, {
+                        label_attr: { class: 'text-sm font-medium leading-none' }
+                    }) }}
+                    {{ form_widget(form.color, {
+                        attr: {
+                            class: 'flex h-9 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30'
+                        }
+                    }) }}
+                    {{ form_errors(form.color) }}
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <twig:Button type="submit" variant="default">
+                        Enregistrer
+                    </twig:Button>
+                    <twig:Button as="a" href="{{ path('admin.tag.index') }}" variant="outline">
+                        Annuler
+                    </twig:Button>
+                </div>
+
+                {{ form_widget(form._token) }}
+            {{ form_end(form, {render_rest: false}) }}
+        </div>
+    </div>
+{% endblock %}
