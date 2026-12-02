@@ -49,6 +49,8 @@ class TicketRepository extends ServiceEntityRepository
      *
      * Pass $seeAll = true (e.g. for an admin, whose TICKET_VIEW voter always
      * grants access) to skip that restriction and reach every ticket.
+     *
+     * @param list<Tag> $tags étiquettes que le ticket doit toutes porter
      */
     public function findVisibleTo(
         User $user,
@@ -62,7 +64,7 @@ class TicketRepository extends ServiceEntityRepository
         ?User $owner = null,
         ?DateTimeImmutable $createdFrom = null,
         ?DateTimeImmutable $createdTo = null,
-        ?Tag $tag = null,
+        array $tags = [],
         bool $seeAll = false,
     ): array {
         $qb = $this->createQueryBuilder('t');
@@ -111,9 +113,13 @@ class TicketRepository extends ServiceEntityRepository
                 ->setParameter('createdTo', $createdTo);
         }
 
-        if (null !== $tag) {
-            $qb->andWhere(':tag MEMBER OF t.tags')
-                ->setParameter('tag', $tag);
+        if ([] !== $tags) {
+            // Toutes les étiquettes cochées doivent être présentes (ET) : c'est
+            // le comportement attendu d'un filtre qui restreint la liste.
+            foreach (array_values($tags) as $index => $tag) {
+                $qb->andWhere(sprintf(':tag%d MEMBER OF t.tags', $index))
+                    ->setParameter('tag'.$index, $tag);
+            }
         }
 
         $this->applySort($qb, $sort);
@@ -396,6 +402,50 @@ class TicketRepository extends ServiceEntityRepository
             'createdPerWeek' => $createdPerWeek,
             'resolvedPerWeek' => $resolvedPerWeek,
         ];
+    }
+
+    /**
+     * Répartition des tickets encore ouverts par étiquette, pour le tableau de
+     * bord. Un ticket peut porter plusieurs étiquettes : les comptes ne
+     * s'additionnent donc pas au total des tickets en cours.
+     *
+     * @return list<array{id: int, name: string, color: string, count: int}>
+     */
+    public function countOpenTicketsByTag(User $user, bool $seeAll, int $limit = 5): array
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $params = [];
+
+        if ($seeAll) {
+            $visibility = '1 = 1';
+        } else {
+            $visibility = '(t.owner_id = :userId OR t.assigned_to_id = :userId)';
+            $params['userId'] = (int) $user->getId();
+        }
+
+        $sql = sprintf(
+            <<<'SQL'
+                SELECT tg.id AS tagId, tg.name AS tagName, tg.color AS tagColor, COUNT(t.id) AS openCount
+                FROM ticket t
+                INNER JOIN ticket_tag tt ON tt.ticket_id = t.id
+                INNER JOIN tag tg ON tg.id = tt.tag_id
+                WHERE t.status <> 'done' AND %s
+                GROUP BY tg.id, tg.name, tg.color
+                ORDER BY openCount DESC, tg.name ASC
+                LIMIT %d
+                SQL,
+            $visibility,
+            $limit,
+        );
+
+        $rows = $connection->fetchAllAssociative($sql, $params);
+
+        return array_map(static fn (array $row): array => [
+            'id' => (int) $row['tagId'],
+            'name' => (string) $row['tagName'],
+            'color' => (string) $row['tagColor'],
+            'count' => (int) $row['openCount'],
+        ], $rows);
     }
 
     public function countAll(): int

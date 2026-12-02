@@ -4,6 +4,7 @@ namespace App\EventListener;
 
 use App\Entity\Attachment;
 use App\Entity\Comment;
+use App\Entity\Tag;
 use App\Entity\Ticket;
 use App\Entity\TicketEvent;
 use App\Entity\User;
@@ -53,9 +54,10 @@ final readonly class TicketHistoryListener
 
         $uow = $em->getUnitOfWork();
         $deletions = $uow->getScheduledEntityDeletions();
+        $insertions = $uow->getScheduledEntityInsertions();
         $actor = $this->security->getUser();
 
-        foreach ($uow->getScheduledEntityInsertions() as $entity) {
+        foreach ($insertions as $entity) {
             if ($entity instanceof Ticket) {
                 $this->record($em, $uow, $entity, $actor, TicketEvent::TYPE_CREATED, null, null, $entity->getName());
 
@@ -106,6 +108,46 @@ final readonly class TicketHistoryListener
                     $this->formatValue($field, $newValue),
                 );
             }
+        }
+
+        foreach ($uow->getScheduledCollectionUpdates() as $collection) {
+            $ticket = $collection->getOwner();
+
+            if (!$ticket instanceof Ticket || 'tags' !== $collection->getMapping()['fieldName']) {
+                continue;
+            }
+
+            // Les étiquettes d'un ticket qu'on vient de créer font partie de
+            // l'événement « Ticket créé » : pas de doublon dans l'historique.
+            if (in_array($ticket, $insertions, true) || in_array($ticket, $deletions, true)) {
+                continue;
+            }
+
+            $added = $this->tagNames($collection->getInsertDiff());
+            $removed = $this->tagNames($collection->getDeleteDiff());
+
+            if ([] === $added && [] === $removed) {
+                continue;
+            }
+
+            $after = $this->tagNames($collection->toArray());
+            $before = array_values(array_diff($after, $added));
+            // `after - added` ne suffit pas quand une étiquette est retirée et
+            // une autre ajoutée dans le même flush : il faut réintégrer les
+            // retirées pour reconstituer l'état d'avant.
+            $before = array_merge($before, $removed);
+            sort($before);
+
+            $this->record(
+                $em,
+                $uow,
+                $ticket,
+                $actor,
+                TicketEvent::TYPE_TAGS_CHANGED,
+                'tags',
+                $this->formatTagList($before),
+                $this->formatTagList($after),
+            );
         }
 
         foreach ($deletions as $entity) {
@@ -167,5 +209,31 @@ final readonly class TicketHistoryListener
             'name', 'comment' => is_string($value) ? $value : null,
             default => null,
         };
+    }
+
+    /**
+     * @param iterable<Tag> $tags
+     *
+     * @return list<string>
+     */
+    private function tagNames(iterable $tags): array
+    {
+        $names = [];
+
+        foreach ($tags as $tag) {
+            $names[] = (string) $tag->getName();
+        }
+
+        sort($names);
+
+        return $names;
+    }
+
+    /**
+     * @param list<string> $names
+     */
+    private function formatTagList(array $names): string
+    {
+        return [] === $names ? 'Aucune' : implode(', ', $names);
     }
 }

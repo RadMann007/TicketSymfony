@@ -209,7 +209,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {# Temps moyen de résolution #}
                 <div class="rounded-xl border bg-card p-5 shadow-sm">
                     <p class="text-xs font-medium text-muted-foreground">Temps moyen de résolution</p>
@@ -275,6 +275,38 @@
                         </div>
                     {% else %}
                         <p class="mt-4 text-xs text-muted-foreground">Aucun ticket en cours.</p>
+                    {% endif %}
+                </div>
+
+                {# Répartition des tickets en cours par étiquette #}
+                <div class="rounded-xl border bg-card p-5 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-xs font-medium text-muted-foreground">Tickets en cours par étiquette</p>
+                        <span class="text-xs font-semibold tabular-nums text-muted-foreground">{{ analytics.openTotal }}</span>
+                    </div>
+
+                    {% if analytics.openByTag is not empty %}
+                        <div class="mt-4 space-y-3">
+                            {% for item in analytics.openByTag %}
+                                <div>
+                                    <div class="flex items-center justify-between gap-2">
+                                        <a href="{{ path('ticket.index', {tag: item.id}) }}"
+                                           class="min-w-0 truncate rounded-full px-2 py-0.5 text-xs font-medium {{ item.color.badgeClass }} hover:underline">
+                                            {{ item.name }}
+                                        </a>
+                                        <span class="text-xs font-medium tabular-nums">{{ item.count }}</span>
+                                    </div>
+                                    <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                                        <div class="h-full rounded-full {{ item.color.barClass }}" style="width: {{ item.share }}%"></div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                        <p class="mt-3 text-[11px] text-muted-foreground">
+                            Part des tickets en cours · un ticket peut porter plusieurs étiquettes.
+                        </p>
+                    {% else %}
+                        <p class="mt-4 text-xs text-muted-foreground">Aucune étiquette sur les tickets en cours.</p>
                     {% endif %}
                 </div>
             </div>

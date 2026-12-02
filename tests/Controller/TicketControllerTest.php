@@ -752,6 +752,30 @@ final class TicketControllerTest extends WebTestCase
         self::assertSame('31/12/2026', $datedRow['Échéance']);
     }
 
+    public function testExportRespectsMultipleTagFilter(): void
+    {
+        $owner = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $improvement = $this->createTag('Amélioration', TagColor::Green);
+
+        $both = $this->createTicket($owner, 'Ticket avec les deux');
+        $both->addTag($bug);
+        $both->addTag($improvement);
+
+        $onlyBug = $this->createTicket($owner, 'Ticket avec une seule');
+        $onlyBug->addTag($bug);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($owner);
+        $this->client->request('GET', '/ticket/export', [
+            'tag' => $bug->getId() . ',' . $improvement->getId(),
+        ]);
+
+        $csv = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Ticket avec les deux', $csv);
+        self::assertStringNotContainsString('Ticket avec une seule', $csv);
+    }
+
     public function testUploadAndDeleteAttachment(): void
     {
         $user = $this->createUser();
@@ -988,14 +1012,80 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('[data-filter-chips]', 'Étiquette : Bug');
 
-        // Le select garde l'étiquette choisie, et la pastille la retire seule.
-        self::assertSame(
-            (string) $bug->getId(),
-            $this->client->getCrawler()->filter('select[name="tag"] option[selected]')->attr('value'),
-        );
+        // La case de l'étiquette reste cochée, et la pastille la retire seule.
+        self::assertCount(1, $this->client->getCrawler()->filter(
+            'input[name="tag[]"][value="' . $bug->getId() . '"][checked]',
+        ));
         self::assertContains('/', $this->client->getCrawler()
             ->filter('[data-filter-chips] a[href]')
             ->each(static fn ($link): ?string => $link->attr('href')));
+    }
+
+    public function testIndexRequiresEverySelectedTag(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $improvement = $this->createTag('Amélioration', TagColor::Green);
+
+        $both = $this->createTicket($user, 'Ticket avec les deux étiquettes');
+        $both->addTag($bug);
+        $both->addTag($improvement);
+
+        $onlyBug = $this->createTicket($user, 'Ticket avec une seule étiquette');
+        $onlyBug->addTag($bug);
+
+        $this->createTicket($user, 'Ticket sans étiquette');
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', [
+            'tag' => $bug->getId() . ',' . $improvement->getId(),
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Ticket avec les deux étiquettes');
+        self::assertSelectorTextNotContains('body', 'Ticket avec une seule étiquette');
+        self::assertSelectorTextNotContains('body', 'Ticket sans étiquette');
+    }
+
+    public function testTagFilterAcceptsArrayAndChecksEveryTag(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $improvement = $this->createTag('Amélioration', TagColor::Green);
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', [
+            'tag' => [(string) $bug->getId(), (string) $improvement->getId()],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $this->client->getCrawler()->filter(
+            'input[name="tag[]"][value="' . $bug->getId() . '"][checked]',
+        ));
+        self::assertCount(1, $this->client->getCrawler()->filter(
+            'input[name="tag[]"][value="' . $improvement->getId() . '"][checked]',
+        ));
+        self::assertSelectorTextContains('[data-filter-chips]', 'Étiquette : Bug');
+        self::assertSelectorTextContains('[data-filter-chips]', 'Étiquette : Amélioration');
+    }
+
+    public function testRemovingOneTagChipKeepsTheOther(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $improvement = $this->createTag('Amélioration', TagColor::Green);
+
+        $this->client->loginUser($user);
+        $crawler = $this->client->request('GET', '/', [
+            'tag' => $bug->getId() . ',' . $improvement->getId(),
+        ]);
+
+        $hrefs = $crawler->filter('[data-filter-chips] a[href]')
+            ->each(static fn ($link): ?string => $link->attr('href'));
+
+        self::assertContains('/?tag=' . $improvement->getId(), $hrefs);
+        self::assertContains('/?tag=' . $bug->getId(), $hrefs);
     }
 
     public function testTagFilterSurvivesStatusChange(): void
@@ -1308,6 +1398,36 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Carte urgente');
         self::assertSelectorTextNotContains('body', 'Carte secondaire');
+    }
+
+    public function testKanbanFiltersByTagsAndKeepsThemChecked(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $improvement = $this->createTag('Amélioration', TagColor::Green);
+
+        $both = $this->createTicket($user, 'Carte deux étiquettes');
+        $both->addTag($bug);
+        $both->addTag($improvement);
+
+        $one = $this->createTicket($user, 'Carte une étiquette');
+        $one->addTag($bug);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/tickets/kanban', [
+            'tag' => $bug->getId() . ',' . $improvement->getId(),
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Carte deux étiquettes');
+        self::assertSelectorTextNotContains('body', 'Carte une étiquette');
+        self::assertCount(1, $this->client->getCrawler()->filter(
+            'input[name="tag[]"][value="' . $bug->getId() . '"][checked]',
+        ));
+        self::assertCount(1, $this->client->getCrawler()->filter(
+            'input[name="tag[]"][value="' . $improvement->getId() . '"][checked]',
+        ));
     }
 
     public function testAdminSeesEveryTicketOnKanban(): void

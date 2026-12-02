@@ -2,8 +2,10 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\Tag;
 use App\Entity\Ticket;
 use App\Entity\User;
+use App\Enum\TagColor;
 use App\Enum\TicketStatus;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,6 +25,7 @@ final class DashboardControllerTest extends WebTestCase
         $this->passwordHasher = static::getContainer()->get(UserPasswordHasherInterface::class);
 
         $this->entityManager->createQuery('DELETE FROM App\Entity\Ticket')->execute();
+        $this->entityManager->createQuery('DELETE FROM App\Entity\Tag')->execute();
         $this->entityManager->createQuery('DELETE FROM App\Entity\User')->execute();
     }
 
@@ -138,6 +141,35 @@ final class DashboardControllerTest extends WebTestCase
         self::assertSelectorTextContains('body', 'Aucun ticket pour le moment');
         self::assertSelectorTextContains('#analytics', 'Aucun ticket terminé pour le moment.');
         self::assertSelectorTextContains('#analytics', 'Aucun ticket en cours.');
+    }
+
+    public function testDashboardShowsOpenTicketsByTagAndLinksToFilter(): void
+    {
+        $user = $this->createUser('alice@test.com');
+
+        $tag = new Tag();
+        $tag->setName('Bug');
+        $tag->setColor(TagColor::Red);
+        $this->entityManager->persist($tag);
+
+        $open = $this->createTicket($user, 'Ticket ouvert étiqueté');
+        $done = $this->createTicket($user, 'Ticket terminé étiqueté', TicketStatus::Done);
+        $open->addTag($tag);
+        $done->addTag($tag);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $crawler = $this->client->request('GET', '/dashboard');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#analytics', 'Tickets en cours par étiquette');
+        self::assertSelectorTextContains('#analytics', 'Bug');
+
+        // L'étiquette renvoie vers la liste filtrée : la répartition sert de
+        // point d'entrée, pas seulement d'indicateur.
+        $hrefs = $crawler->filter('#analytics a[href*="tag="]')
+            ->each(static fn ($link): ?string => $link->attr('href'));
+        self::assertContains('/?tag=' . $tag->getId(), $hrefs);
     }
 
     public function testDashboardShowsResolutionAnalytics(): void
