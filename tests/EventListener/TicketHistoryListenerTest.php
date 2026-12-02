@@ -2,9 +2,11 @@
 
 namespace App\Tests\EventListener;
 
+use App\Entity\Tag;
 use App\Entity\Ticket;
 use App\Entity\TicketEvent;
 use App\Entity\User;
+use App\Enum\TagColor;
 use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
 use App\Repository\TicketEventRepository;
@@ -79,9 +81,65 @@ final class TicketHistoryListenerTest extends KernelTestCase
         self::assertSame('En cours', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getNewValue());
     }
 
+    public function testRecordsTagChanges(): void
+    {
+        $owner = new User();
+        $owner->setEmail('history@test.com');
+        $owner->setPassword('irrelevant');
+        $this->entityManager->persist($owner);
+
+        $bug = new Tag();
+        $bug->setName('Bug');
+        $bug->setColor(TagColor::Red);
+        $this->entityManager->persist($bug);
+
+        $improvement = new Tag();
+        $improvement->setName('Amélioration');
+        $improvement->setColor(TagColor::Green);
+        $this->entityManager->persist($improvement);
+        $this->entityManager->flush();
+
+        $ticket = new Ticket();
+        $ticket->setName('Ticket étiqueté');
+        $ticket->setStatus(TicketStatus::Open);
+        $ticket->setCreatedAt(new DateTimeImmutable());
+        $ticket->setOwner($owner);
+        // Une étiquette posée à la création fait partie de l'événement
+        // « Ticket créé » : aucun événement d'étiquettes séparé.
+        $ticket->addTag($bug);
+        $this->entityManager->persist($ticket);
+        $this->entityManager->flush();
+
+        self::assertSame([], $this->tagEvents($ticket));
+
+        $ticket->removeTag($bug);
+        $ticket->addTag($improvement);
+        $this->entityManager->flush();
+
+        $tagEvents = $this->tagEvents($ticket);
+        self::assertCount(1, $tagEvents);
+        self::assertSame('Bug', $tagEvents[0]->getOldValue());
+        self::assertSame('Amélioration', $tagEvents[0]->getNewValue());
+    }
+
+    /**
+     * @return list<TicketEvent>
+     */
+    private function tagEvents(Ticket $ticket): array
+    {
+        $events = static::getContainer()->get(TicketEventRepository::class)
+            ->findBy(['ticket' => $ticket->getId()], ['id' => 'ASC']);
+
+        return array_values(array_filter(
+            $events,
+            static fn (TicketEvent $event): bool => TicketEvent::TYPE_TAGS_CHANGED === $event->getType(),
+        ));
+    }
+
     private function purge(): void
     {
         $this->entityManager->createQuery('DELETE FROM App\Entity\Ticket')->execute();
+        $this->entityManager->createQuery('DELETE FROM App\Entity\Tag')->execute();
         $this->entityManager->createQuery('DELETE FROM App\Entity\User')->execute();
     }
 }

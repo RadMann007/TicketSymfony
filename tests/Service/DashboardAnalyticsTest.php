@@ -2,8 +2,10 @@
 
 namespace App\Tests\Service;
 
+use App\Entity\Tag;
 use App\Entity\Ticket;
 use App\Entity\User;
+use App\Enum\TagColor;
 use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
 use App\Service\DashboardAnalytics;
@@ -23,6 +25,7 @@ final class DashboardAnalyticsTest extends KernelTestCase
 
         $this->entityManager = static::getContainer()->get(EntityManagerInterface::class);
         $this->entityManager->createQuery('DELETE FROM App\Entity\Ticket')->execute();
+        $this->entityManager->createQuery('DELETE FROM App\Entity\Tag')->execute();
         $this->entityManager->createQuery('DELETE FROM App\Entity\User')->execute();
 
         $this->analytics = new DashboardAnalytics(
@@ -152,6 +155,52 @@ final class DashboardAnalyticsTest extends KernelTestCase
             self::assertSame(0, $week['created']);
             self::assertSame(0, $week['resolved']);
         }
+    }
+
+    public function testSummarizeBreaksDownOpenTicketsByTag(): void
+    {
+        $user = $this->createUser('alice@test.com');
+        $bug = $this->createTag('Bug', TagColor::Red);
+        $improvement = $this->createTag('Amélioration', TagColor::Green);
+
+        $both = $this->createTicket($user, 'Deux étiquettes', new DateTimeImmutable('2026-11-20 09:00'));
+        $both->addTag($bug);
+        $both->addTag($improvement);
+
+        $onlyBug = $this->createTicket($user, 'Une étiquette', new DateTimeImmutable('2026-11-20 09:00'));
+        $onlyBug->addTag($bug);
+
+        // Un ticket terminé ne doit pas apparaître dans la répartition.
+        $done = $this->createTicket($user, 'Terminé', new DateTimeImmutable('2026-11-20 09:00'), new DateTimeImmutable('2026-11-21 09:00'));
+        $done->addTag($bug);
+        $this->entityManager->flush();
+
+        $stats = $this->analytics->summarize($user, false);
+
+        self::assertSame(2, $stats['openTotal']);
+
+        $byName = [];
+        foreach ($stats['openByTag'] as $item) {
+            $byName[$item['name']] = $item;
+        }
+
+        self::assertSame(2, $byName['Bug']['count']);
+        self::assertSame(100, $byName['Bug']['share']);
+        self::assertSame(TagColor::Red, $byName['Bug']['color']);
+        self::assertSame(1, $byName['Amélioration']['count']);
+        self::assertSame(50, $byName['Amélioration']['share']);
+    }
+
+    private function createTag(string $name, TagColor $color): Tag
+    {
+        $tag = new Tag();
+        $tag->setName($name);
+        $tag->setColor($color);
+
+        $this->entityManager->persist($tag);
+        $this->entityManager->flush();
+
+        return $tag;
     }
 
     private function createUser(string $email): User

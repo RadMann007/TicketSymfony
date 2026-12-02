@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Entity\User;
+use App\Enum\TagColor;
 use App\Enum\TicketPriority;
 use App\Repository\TicketRepository;
 use DateTimeImmutable;
@@ -31,7 +32,8 @@ final readonly class DashboardAnalytics
      *     maxWeekly: int,
      *     weeks: list<array{start: DateTimeImmutable, created: int, resolved: int}>,
      *     openTotal: int,
-     *     openByPriority: list<array{priority: TicketPriority, count: int, share: int}>
+     *     openByPriority: list<array{priority: TicketPriority, count: int, share: int}>,
+     *     openByTag: list<array{id: int, name: string, color: TagColor, count: int, share: int}>
      * }
      */
     public function summarize(User $user, bool $seeAll): array
@@ -74,6 +76,17 @@ final readonly class DashboardAnalytics
         $dueDateCount = $aggregates['dueDateCount'];
         $onTimeCount = $aggregates['onTimeCount'];
 
+        $openByTag = [];
+        foreach ($this->tickets->countOpenTicketsByTag($user, $seeAll) as $row) {
+            $openByTag[] = [
+                'id' => $row['id'],
+                'name' => $row['name'],
+                'color' => TagColor::tryFrom($row['color']) ?? TagColor::Slate,
+                'count' => $row['count'],
+                'share' => $openTotal > 0 ? (int) round($row['count'] / $openTotal * 100) : 0,
+            ];
+        }
+
         return [
             'averageResolutionDays' => $resolvedCount > 0
                 ? round($aggregates['resolutionSeconds'] / 86400 / $resolvedCount, 1)
@@ -86,6 +99,7 @@ final readonly class DashboardAnalytics
             'weeks' => array_values($weeks),
             'openTotal' => $openTotal,
             'openByPriority' => $openByPriority,
+            'openByTag' => $openByTag,
         ];
     }
 

@@ -19,6 +19,7 @@ class TicketEvent
     public const TYPE_COMMENT_ADDED = 'comment_added';
     public const TYPE_ATTACHMENT_ADDED = 'attachment_added';
     public const TYPE_ATTACHMENT_REMOVED = 'attachment_removed';
+    public const TYPE_TAGS_CHANGED = 'tags_changed';
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -153,6 +154,7 @@ class TicketEvent
             self::TYPE_COMMENT_ADDED => 'Commentaire ajouté',
             self::TYPE_ATTACHMENT_ADDED => 'Pièce jointe ajoutée',
             self::TYPE_ATTACHMENT_REMOVED => 'Pièce jointe supprimée',
+            self::TYPE_TAGS_CHANGED => 'Étiquettes modifiées',
             default => 'Ticket modifié',
         };
     }

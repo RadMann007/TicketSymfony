@@ -32,9 +32,12 @@ Le vocabulaire est partagé et géré par les administrateurs sur `/admin/tags`
 (nom + couleur). Les autres utilisateurs se contentent de cocher les étiquettes
 existantes sur un ticket, sans pouvoir en créer.
 
-La liste et le Kanban se filtrent par étiquette (`?tag=<id>`), et l'export CSV
-ajoute une colonne « Étiquettes ». Supprimer une étiquette la retire des tickets
-qui la portaient, sans supprimer les tickets.
+La liste et le Kanban se filtrent par une ou plusieurs étiquettes
+(`?tag=<id>` ou `?tag=<id1>,<id2>`) : un ticket doit alors porter toutes les
+étiquettes cochées. L'export CSV ajoute une colonne « Étiquettes », le tableau
+de bord répartit les tickets en cours par étiquette, et l'historique du ticket
+enregistre chaque ajout ou retrait. Supprimer une étiquette la retire des
+tickets qui la portaient, sans supprimer les tickets.
 
 ## Tests
 

@@ -41,4 +41,17 @@ enum TagColor: string
             self::Green => 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
         };
     }
+
+    /**
+     * Couleur pleine, utilisée pour les barres de répartition du tableau de bord.
+     */
+    public function barClass(): string
+    {
+        return match ($this) {
+            self::Slate => 'bg-slate-400',
+            self::Red => 'bg-red-500',
+            self::Amber => 'bg-amber-500',
+            self::Green => 'bg-green-500',
+        };
+    }
 }

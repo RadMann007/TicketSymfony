@@ -47,7 +47,7 @@ final class TicketController extends AbstractController
                 $filters['owner'],
                 $filters['createdFrom'],
                 $filters['createdTo'],
-                $filters['tag'],
+                $filters['tags'],
                 $this->isGranted('ROLE_ADMIN'),
             ),
             $req->query->getInt('page', 1),
@@ -68,7 +68,8 @@ final class TicketController extends AbstractController
             'owner' => $filters['ownerId'],
             'createdFrom' => $filters['createdFrom'],
             'createdTo' => $filters['createdTo'],
-            'tag' => $filters['tagId'],
+            'tag' => $filters['tagParam'],
+            'tagIds' => $filters['tagIds'],
             'tags' => $tagRepository->findAllOrdered(),
             'activeFilters' => $this->describeActiveFilters($filters),
             'users' => $isAdmin ? $userRepository->findBy([], ['email' => 'ASC']) : [],
@@ -303,7 +304,7 @@ final class TicketController extends AbstractController
             $filters['owner'],
             $filters['createdFrom'],
             $filters['createdTo'],
-            $filters['tag'],
+            $filters['tags'],
             $this->isGranted('ROLE_ADMIN'),
         );
 
@@ -330,7 +331,8 @@ final class TicketController extends AbstractController
             'owner' => $filters['ownerId'],
             'createdFrom' => $filters['createdFrom'],
             'createdTo' => $filters['createdTo'],
-            'tag' => $filters['tagId'],
+            'tag' => $filters['tagParam'],
+            'tagIds' => $filters['tagIds'],
             'tags' => $tagRepository->findAllOrdered(),
             'users' => $isAdmin ? $userRepository->findBy([], ['email' => 'ASC']) : [],
             'isAdmin' => $isAdmin,
@@ -406,6 +408,22 @@ final class TicketController extends AbstractController
             unset($params['tri']);
         }
 
+        if (isset($params['tag'])) {
+            $tagIds = [];
+            foreach (explode(',', $params['tag']) as $tagId) {
+                if (ctype_digit($tagId)) {
+                    $tagIds[] = (int) $tagId;
+                }
+            }
+
+            $tagIds = array_values(array_unique($tagIds));
+            if ([] === $tagIds) {
+                unset($params['tag']);
+            } else {
+                $params['tag'] = implode(',', $tagIds);
+            }
+        }
+
         return $params;
     }
 
@@ -427,7 +445,7 @@ final class TicketController extends AbstractController
             $filters['owner'],
             $filters['createdFrom'],
             $filters['createdTo'],
-            $filters['tag'],
+            $filters['tags'],
             $this->isGranted('ROLE_ADMIN'),
         );
 
@@ -474,7 +492,7 @@ final class TicketController extends AbstractController
     }
 
     /**
-     * @return array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tag: ?Tag, tagId: ?int}
+     * @return array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tags: list<Tag>, tagIds: list<int>, tagParam: ?string}
      */
     private function readFilters(Request $req, UserRepository $userRepository, TagRepository $tagRepository): array
     {
@@ -504,8 +522,23 @@ final class TicketController extends AbstractController
         $createdFrom = $this->parseDate($req->query->get('from'));
         $createdTo = $this->parseDate($req->query->get('to'));
 
-        $tagId = $req->query->get('tag');
-        $tag = is_string($tagId) && ctype_digit($tagId) ? $tagRepository->find((int) $tagId) : null;
+        // Le filtre d'étiquettes accepte `?tag=1,2` (liens, export) et
+        // `?tag[]=1&tag[]=2` (cases à cocher du formulaire). Les deux formes
+        // sont normalisées en liste d'identifiants, puis en entités.
+        // InputBag::get() refuse les tableaux : on lit la valeur brute.
+        $rawTags = $req->query->all()['tag'] ?? null;
+        $rawTagIds = is_array($rawTags) ? $rawTags : explode(',', (string) $rawTags);
+        $tagIds = [];
+        foreach ($rawTagIds as $rawTagId) {
+            if (is_string($rawTagId) && ctype_digit($rawTagId)) {
+                $tagIds[] = (int) $rawTagId;
+            }
+        }
+        $tagIds = array_values(array_unique($tagIds));
+
+        $tags = [] === $tagIds ? [] : $tagRepository->findBy(['id' => $tagIds]);
+        usort($tags, static fn (Tag $a, Tag $b): int => strcasecmp((string) $a->getName(), (string) $b->getName()));
+        $tagIds = array_map(static fn (Tag $tag): int => (int) $tag->getId(), $tags);
 
         return [
             'q' => $req->query->get('q'),
@@ -521,8 +554,9 @@ final class TicketController extends AbstractController
             'ownerId' => is_string($ownerId) && ctype_digit($ownerId) ? (int) $ownerId : null,
             'createdFrom' => $createdFrom,
             'createdTo' => $createdTo,
-            'tag' => $tag,
-            'tagId' => null !== $tag ? $tag->getId() : null,
+            'tags' => $tags,
+            'tagIds' => $tagIds,
+            'tagParam' => [] === $tagIds ? null : implode(',', $tagIds),
         ];
     }
 
@@ -547,10 +581,12 @@ final class TicketController extends AbstractController
      * sans perdre les autres.
      *
      * `params` contient les paramètres d'URL à supprimer pour retirer le filtre.
+     * `override` (facultatif) remplace un paramètre au lieu de le supprimer :
+     * c'est ce qui permet de retirer une seule étiquette d'un filtre multiple.
      *
-     * @param array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tag: ?Tag, tagId: ?int} $filters
+     * @param array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tags: list<Tag>, tagIds: list<int>, tagParam: ?string} $filters
      *
-     * @return list<array{label: string, params: list<string>}>
+     * @return list<array{label: string, params: list<string>, override?: array<string, string|null>}>
      */
     private function describeActiveFilters(array $filters): array
     {
@@ -560,8 +596,14 @@ final class TicketController extends AbstractController
             $chips[] = ['label' => '« ' . $filters['q'] . ' »', 'params' => ['q']];
         }
 
-        if (null !== $filters['tag']) {
-            $chips[] = ['label' => 'Étiquette : ' . $filters['tag']->getName(), 'params' => ['tag']];
+        foreach ($filters['tags'] as $tag) {
+            $remaining = array_values(array_diff($filters['tagIds'], [(int) $tag->getId()]));
+
+            $chips[] = [
+                'label' => 'Étiquette : ' . $tag->getName(),
+                'params' => ['tag'],
+                'override' => ['tag' => [] === $remaining ? null : implode(',', $remaining)],
+            ];
         }
 
         if (null !== $filters['priority']) {

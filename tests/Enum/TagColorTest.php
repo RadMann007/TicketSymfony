@@ -25,4 +25,18 @@ final class TagColorTest extends TestCase
             self::assertStringContainsString('text-' . $color->value . '-', $color->badgeClass(), $color->label());
         }
     }
+
+    public function testEachColourHasItsOwnBarClass(): void
+    {
+        $classes = array_map(
+            static fn (TagColor $color): string => $color->barClass(),
+            TagColor::cases(),
+        );
+
+        self::assertCount(count(TagColor::cases()), array_unique($classes));
+
+        foreach (TagColor::cases() as $color) {
+            self::assertStringContainsString('bg-' . $color->value . '-', $color->barClass(), $color->label());
+        }
+    }
 }

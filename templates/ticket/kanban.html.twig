@@ -45,71 +45,87 @@
         </div>
 
         {% set selectClass = 'h-9 min-w-0 truncate rounded-lg border border-input bg-transparent px-2.5 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30' %}
-        {% set hasAnyFilter = q or priority or tag or overdue or assignee is not null or owner is not null or createdFrom or createdTo %}
+        {% set hasAnyFilter = q or priority or tagIds is not empty or overdue or assignee is not null or owner is not null or createdFrom or createdTo %}
 
         {# Filtres #}
         <form method="get" action="{{ path('ticket.kanban') }}" data-turbo="false"
-              class="mb-4 flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2 shadow-sm xl:flex-row xl:items-center">
-            <div class="relative min-w-0 flex-1">
-                <twig:ux:icon name="lucide:search"
-                              class="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <twig:Input
-                    name="q"
-                    value="{{ q }}"
-                    placeholder="Rechercher un ticket..."
-                    class="h-9 w-full pl-8 text-sm"
-                />
-            </div>
+              class="mb-4 flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2 shadow-sm">
+            <div class="flex min-w-0 flex-col gap-2 xl:flex-row xl:items-center">
+                <div class="relative min-w-0 flex-1">
+                    <twig:ux:icon name="lucide:search"
+                                  class="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <twig:Input
+                        name="q"
+                        value="{{ q }}"
+                        placeholder="Rechercher un ticket..."
+                        class="h-9 w-full pl-8 text-sm"
+                    />
+                </div>
 
-            <div class="flex min-w-0 flex-wrap items-center gap-2">
-                <label for="kanban-priority" class="sr-only">Priorité</label>
-                <select id="kanban-priority" name="priority" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
-                    <option value="">Toutes priorités</option>
-                    {% for value, label in {'high': 'Haute', 'normal': 'Normale', 'low': 'Basse'} %}
-                        <option value="{{ value }}" {{ priority and priority.value == value ? 'selected' }}>{{ label }}</option>
-                    {% endfor %}
-                </select>
-
-                <label class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input px-2.5 text-xs transition-colors hover:bg-muted/50 has-checked:border-destructive/40 has-checked:bg-destructive/5 has-checked:text-destructive">
-                    <input type="checkbox" name="overdue" value="1" {{ overdue ? 'checked' }}
-                           class="size-3.5 rounded border-input accent-destructive">
-                    En retard
-                </label>
-
-                {% if tags is not empty %}
-                    <label for="kanban-tag" class="sr-only">Étiquette</label>
-                    <select id="kanban-tag" name="tag" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
-                        <option value="">Toutes étiquettes</option>
-                        {% for availableTag in tags %}
-                            <option value="{{ availableTag.id }}" {{ tag == availableTag.id ? 'selected' }}>{{ availableTag.name }}</option>
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                    <label for="kanban-priority" class="sr-only">Priorité</label>
+                    <select id="kanban-priority" name="priority" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
+                        <option value="">Toutes priorités</option>
+                        {% for value, label in {'high': 'Haute', 'normal': 'Normale', 'low': 'Basse'} %}
+                            <option value="{{ value }}" {{ priority and priority.value == value ? 'selected' }}>{{ label }}</option>
                         {% endfor %}
                     </select>
-                {% endif %}
 
-                {% if isAdmin %}
-                    <label for="kanban-assignee" class="sr-only">Assigné à</label>
-                    <select id="kanban-assignee" name="assignee" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
-                        <option value="">Tous les assignés</option>
-                        <option value="none" {{ assignee == 'none' ? 'selected' }}>Non assignés</option>
-                        {% for u in users %}
-                            <option value="{{ u.id }}" {{ assignee == u.id ? 'selected' }}>{{ u.email }}</option>
-                        {% endfor %}
-                    </select>
-                {% endif %}
+                    <label class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input px-2.5 text-xs transition-colors hover:bg-muted/50 has-checked:border-destructive/40 has-checked:bg-destructive/5 has-checked:text-destructive">
+                        <input type="checkbox" name="overdue" value="1" {{ overdue ? 'checked' }}
+                               class="size-3.5 rounded border-input accent-destructive">
+                        En retard
+                    </label>
 
-                <twig:Button type="submit" size="sm" class="h-9">
-                    <twig:ux:icon name="lucide:filter" class="mr-1.5 size-3.5" />
-                    Filtrer
-                </twig:Button>
+                    {% if isAdmin %}
+                        <label for="kanban-assignee" class="sr-only">Assigné à</label>
+                        <select id="kanban-assignee" name="assignee" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
+                            <option value="">Tous les assignés</option>
+                            <option value="none" {{ assignee == 'none' ? 'selected' }}>Non assignés</option>
+                            {% for u in users %}
+                                <option value="{{ u.id }}" {{ assignee == u.id ? 'selected' }}>{{ u.email }}</option>
+                            {% endfor %}
+                        </select>
+                    {% endif %}
 
-                {% if hasAnyFilter %}
-                    <twig:Button as="a" href="{{ path('ticket.kanban') }}" variant="ghost" size="sm" class="h-9"
-                                 title="Réinitialiser les filtres">
-                        <twig:ux:icon name="lucide:x" class="mr-1.5 size-3.5" />
-                        Effacer
+                    <twig:Button type="submit" size="sm" class="h-9">
+                        <twig:ux:icon name="lucide:filter" class="mr-1.5 size-3.5" />
+                        Filtrer
                     </twig:Button>
-                {% endif %}
+
+                    {% if hasAnyFilter %}
+                        <twig:Button as="a" href="{{ path('ticket.kanban') }}" variant="ghost" size="sm" class="h-9"
+                                     title="Réinitialiser les filtres">
+                            <twig:ux:icon name="lucide:x" class="mr-1.5 size-3.5" />
+                            Effacer
+                        </twig:Button>
+                    {% endif %}
+                </div>
             </div>
+
+            {% if tags is not empty %}
+                {# Filtre multiple : le ticket doit porter toutes les étiquettes cochées. #}
+                <details class="min-w-0 rounded-lg border border-input" {{ tagIds is not empty ? 'open' }}>
+                    <summary class="flex cursor-pointer list-none select-none items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground [&::-webkit-details-marker]:hidden">
+                        <twig:ux:icon name="lucide:tags" class="size-3.5 shrink-0" />
+                        Étiquettes
+                        {% if tagIds is not empty %}
+                            <twig:Badge variant="secondary">{{ tagIds|length }}</twig:Badge>
+                        {% endif %}
+                        <twig:ux:icon name="lucide:chevron-down" class="ml-auto size-3.5 shrink-0" />
+                    </summary>
+                    <div class="flex flex-wrap gap-1.5 border-t p-2">
+                        {% for availableTag in tags %}
+                            <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:checked]:text-foreground">
+                                <input type="checkbox" name="tag[]" value="{{ availableTag.id }}"
+                                       {{ availableTag.id in tagIds ? 'checked' }}
+                                       class="size-3.5 rounded border-input accent-primary">
+                                {{ availableTag.name }}
+                            </label>
+                        {% endfor %}
+                    </div>
+                </details>
+            {% endif %}
         </form>
 
         {# Tableau #}
