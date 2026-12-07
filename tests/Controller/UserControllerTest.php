@@ -5,7 +5,6 @@ namespace App\Tests\Controller;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketStatus;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -57,7 +56,7 @@ final class UserControllerTest extends WebTestCase
 
         $this->client->loginUser($admin);
 
-        $crawler = $this->client->request('GET', '/admin/users/' . $target->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/admin/users/'.$target->getId().'/edit');
 
         self::assertResponseIsSuccessful();
 
@@ -73,10 +72,10 @@ final class UserControllerTest extends WebTestCase
 
         $this->client->loginUser($admin);
 
-        $crawler = $this->client->request('GET', '/admin/users/' . $target->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/admin/users/'.$target->getId().'/edit');
         $token = $crawler->filter('input[name="user_roles[_token]"]')->attr('value');
 
-        $this->client->request('POST', '/admin/users/' . $target->getId() . '/edit', [
+        $this->client->request('POST', '/admin/users/'.$target->getId().'/edit', [
             'user_roles' => [
                 'roles' => ['ROLE_ADMIN'],
                 '_token' => $token,
@@ -95,10 +94,10 @@ final class UserControllerTest extends WebTestCase
 
         $this->client->loginUser($admin);
 
-        $crawler = $this->client->request('GET', '/admin/users/' . $target->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/admin/users/'.$target->getId().'/edit');
         $token = $crawler->filter('input[name="user_roles[_token]"]')->attr('value');
 
-        $this->client->request('POST', '/admin/users/' . $target->getId() . '/edit', [
+        $this->client->request('POST', '/admin/users/'.$target->getId().'/edit', [
             'user_roles' => [
                 'roles' => [],
                 '_token' => $token,
@@ -120,7 +119,7 @@ final class UserControllerTest extends WebTestCase
 
         $this->client->loginUser($admin);
 
-        $this->client->request('POST', '/admin/users/' . $admin->getId() . '/delete');
+        $this->client->request('POST', '/admin/users/'.$admin->getId().'/delete');
 
         self::assertResponseStatusCodeSame(403);
         self::assertNotNull($this->entityManager->getRepository(User::class)->find($admin->getId()));
@@ -135,10 +134,10 @@ final class UserControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/admin/users');
         $token = $crawler
-            ->filter('form[action="/admin/users/' . $target->getId() . '/delete"] input[name="_token"]')
+            ->filter('form[action="/admin/users/'.$target->getId().'/delete"] input[name="_token"]')
             ->attr('value');
 
-        $this->client->request('POST', '/admin/users/' . $target->getId() . '/delete', [
+        $this->client->request('POST', '/admin/users/'.$target->getId().'/delete', [
             '_token' => $token,
         ]);
 
@@ -158,10 +157,10 @@ final class UserControllerTest extends WebTestCase
         $this->client->request('GET', '/admin/users');
         self::assertResponseStatusCodeSame(403);
 
-        $this->client->request('GET', '/admin/users/' . $other->getId() . '/edit');
+        $this->client->request('GET', '/admin/users/'.$other->getId().'/edit');
         self::assertResponseStatusCodeSame(403);
 
-        $this->client->request('POST', '/admin/users/' . $other->getId() . '/delete');
+        $this->client->request('POST', '/admin/users/'.$other->getId().'/delete');
         self::assertResponseStatusCodeSame(403);
     }
 
@@ -173,7 +172,7 @@ final class UserControllerTest extends WebTestCase
         $ticket = new Ticket();
         $ticket->setName('Ticket du compte cible');
         $ticket->setStatus(TicketStatus::Open);
-        $ticket->setCreatedAt(new DateTimeImmutable());
+        $ticket->setCreatedAt(new \DateTimeImmutable());
         $ticket->setOwner($target);
         $this->entityManager->persist($ticket);
         $this->entityManager->flush();
@@ -182,10 +181,10 @@ final class UserControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/admin/users');
         $token = $crawler
-            ->filter('form[action="/admin/users/' . $target->getId() . '/delete"] input[name="_token"]')
+            ->filter('form[action="/admin/users/'.$target->getId().'/delete"] input[name="_token"]')
             ->attr('value');
 
-        $this->client->request('POST', '/admin/users/' . $target->getId() . '/delete', [
+        $this->client->request('POST', '/admin/users/'.$target->getId().'/delete', [
             '_token' => $token,
         ]);
 
@@ -204,10 +203,10 @@ final class UserControllerTest extends WebTestCase
 
         $this->client->loginUser($admin);
 
-        $crawler = $this->client->request('GET', '/admin/users/' . $admin->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/admin/users/'.$admin->getId().'/edit');
         $token = $crawler->filter('input[name="user_roles[_token]"]')->attr('value');
 
-        $this->client->request('POST', '/admin/users/' . $admin->getId() . '/edit', [
+        $this->client->request('POST', '/admin/users/'.$admin->getId().'/edit', [
             'user_roles' => [
                 'roles' => [],
                 '_token' => $token,

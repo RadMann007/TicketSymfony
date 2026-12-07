@@ -21,8 +21,8 @@ final class TagColorTest extends TestCase
         self::assertCount(count(TagColor::cases()), array_unique($classes));
 
         foreach (TagColor::cases() as $color) {
-            self::assertStringContainsString('bg-' . $color->value . '-', $color->badgeClass(), $color->label());
-            self::assertStringContainsString('text-' . $color->value . '-', $color->badgeClass(), $color->label());
+            self::assertStringContainsString('bg-'.$color->value.'-', $color->badgeClass(), $color->label());
+            self::assertStringContainsString('text-'.$color->value.'-', $color->badgeClass(), $color->label());
         }
     }
 }

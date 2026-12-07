@@ -5,7 +5,6 @@ namespace App\Tests\Controller;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketStatus;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -43,13 +42,13 @@ final class DashboardControllerTest extends WebTestCase
         User $owner,
         string $name,
         TicketStatus $status = TicketStatus::Open,
-        ?DateTimeImmutable $dueDate = null,
-        ?DateTimeImmutable $createdAt = null,
-        ?DateTimeImmutable $completedAt = null,
+        ?\DateTimeImmutable $dueDate = null,
+        ?\DateTimeImmutable $createdAt = null,
+        ?\DateTimeImmutable $completedAt = null,
     ): Ticket {
         $ticket = new Ticket();
         $ticket->setName($name);
-        $ticket->setCreatedAt($createdAt ?? new DateTimeImmutable());
+        $ticket->setCreatedAt($createdAt ?? new \DateTimeImmutable());
         $ticket->setStatus($status);
 
         if (null !== $completedAt) {
@@ -69,8 +68,8 @@ final class DashboardControllerTest extends WebTestCase
     {
         $user = $this->createUser('alice@test.com');
 
-        $this->createTicket($user, 'Ticket en retard', TicketStatus::Open, new DateTimeImmutable('-2 days'));
-        $this->createTicket($user, 'Retard déjà réglé', TicketStatus::Done, new DateTimeImmutable('-2 days'));
+        $this->createTicket($user, 'Ticket en retard', TicketStatus::Open, new \DateTimeImmutable('-2 days'));
+        $this->createTicket($user, 'Retard déjà réglé', TicketStatus::Done, new \DateTimeImmutable('-2 days'));
 
         $this->client->loginUser($user);
         $this->client->request('GET', '/dashboard');
@@ -143,7 +142,7 @@ final class DashboardControllerTest extends WebTestCase
     public function testDashboardShowsResolutionAnalytics(): void
     {
         $user = $this->createUser('alice@test.com');
-        $now = new DateTimeImmutable();
+        $now = new \DateTimeImmutable();
 
         $this->createTicket(
             $user,
@@ -168,7 +167,7 @@ final class DashboardControllerTest extends WebTestCase
     {
         $user = $this->createUser('alice@test.com');
         $other = $this->createUser('bob@test.com');
-        $now = new DateTimeImmutable();
+        $now = new \DateTimeImmutable();
 
         $this->createTicket($user, 'Le mien', TicketStatus::Done, createdAt: $now->modify('-4 days'), completedAt: $now->modify('-2 days'));
         $this->createTicket($other, 'Celui de Bob', TicketStatus::Done, createdAt: $now->modify('-40 days'), completedAt: $now->modify('-10 days'));
@@ -185,7 +184,7 @@ final class DashboardControllerTest extends WebTestCase
     {
         $admin = $this->createUser('admin@test.com', ['ROLE_ADMIN']);
         $other = $this->createUser('bob@test.com');
-        $now = new DateTimeImmutable();
+        $now = new \DateTimeImmutable();
 
         $this->createTicket($admin, 'Ticket admin', TicketStatus::Done, createdAt: $now->modify('-3 days'), completedAt: $now->modify('-2 days'));
         $this->createTicket($other, 'Ticket de Bob', TicketStatus::Done, createdAt: $now->modify('-9 days'), completedAt: $now->modify('-1 day'));

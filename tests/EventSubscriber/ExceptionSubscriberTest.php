@@ -16,7 +16,7 @@ final class ExceptionSubscriberTest extends TestCase
     {
         $event = $this->exceptionEvent('/api/tickets/1', new NotFoundHttpException('Ticket introuvable.'));
 
-        (new ExceptionSubscriber(false))->onExceptionEvent($event);
+        new ExceptionSubscriber(false)->onExceptionEvent($event);
 
         $response = $event->getResponse();
         self::assertInstanceOf(JsonResponse::class, $response);
@@ -31,7 +31,7 @@ final class ExceptionSubscriberTest extends TestCase
     {
         $event = $this->exceptionEvent('/api/tickets', new \RuntimeException('SQL: SELECT * FROM user'));
 
-        (new ExceptionSubscriber(false))->onExceptionEvent($event);
+        new ExceptionSubscriber(false)->onExceptionEvent($event);
 
         $response = $event->getResponse();
         self::assertInstanceOf(JsonResponse::class, $response);
@@ -43,7 +43,7 @@ final class ExceptionSubscriberTest extends TestCase
     {
         $event = $this->exceptionEvent('/api/tickets', new \RuntimeException('Détail de debug'));
 
-        (new ExceptionSubscriber(true))->onExceptionEvent($event);
+        new ExceptionSubscriber(true)->onExceptionEvent($event);
 
         $payload = json_decode((string) $event->getResponse()?->getContent(), true);
         self::assertSame('Détail de debug', $payload['message'] ?? null);
@@ -53,7 +53,7 @@ final class ExceptionSubscriberTest extends TestCase
     {
         $event = $this->exceptionEvent('/dashboard', new NotFoundHttpException('Page introuvable.'));
 
-        (new ExceptionSubscriber(false))->onExceptionEvent($event);
+        new ExceptionSubscriber(false)->onExceptionEvent($event);
 
         self::assertNull($event->getResponse());
     }

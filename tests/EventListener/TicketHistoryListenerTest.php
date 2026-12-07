@@ -8,7 +8,6 @@ use App\Entity\User;
 use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
 use App\Repository\TicketEventRepository;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -42,7 +41,7 @@ final class TicketHistoryListenerTest extends KernelTestCase
         $ticket = new Ticket();
         $ticket->setName('Ticket initial');
         $ticket->setStatus(TicketStatus::Open);
-        $ticket->setCreatedAt(new DateTimeImmutable());
+        $ticket->setCreatedAt(new \DateTimeImmutable());
         $ticket->setOwner($owner);
 
         $this->entityManager->persist($ticket);
@@ -51,7 +50,7 @@ final class TicketHistoryListenerTest extends KernelTestCase
         // Modification directe via l'EntityManager, sans passer par un contrôleur.
         $ticket->setName('Ticket renommé');
         $ticket->setPriority(TicketPriority::High);
-        $ticket->setDueDate(new DateTimeImmutable('2027-03-01'));
+        $ticket->setDueDate(new \DateTimeImmutable('2027-03-01'));
         $ticket->setStatus(TicketStatus::InProgress);
         $this->entityManager->flush();
 

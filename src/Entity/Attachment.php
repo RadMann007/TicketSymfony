@@ -141,6 +141,6 @@ class Attachment
             ++$i;
         }
 
-        return number_format($size, $i === 0 ? 0 : 1, ',', ' ') . ' ' . $units[$i];
+        return number_format($size, 0 === $i ? 0 : 1, ',', ' ').' '.$units[$i];
     }
 }

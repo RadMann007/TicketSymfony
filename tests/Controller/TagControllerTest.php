@@ -130,7 +130,7 @@ final class TagControllerTest extends WebTestCase
         $tag = $this->createTag('Bug', TagColor::Red);
 
         $this->client->loginUser($this->createUser('admin@test.com', ['ROLE_ADMIN']));
-        $crawler = $this->client->request('GET', '/admin/tags/' . $tag->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/admin/tags/'.$tag->getId().'/edit');
         $form = $crawler->selectButton('Enregistrer')->form();
         $form['tag[name]'] = 'Anomalie';
         $form['tag[color]']->select('slate');
@@ -161,9 +161,9 @@ final class TagControllerTest extends WebTestCase
 
         $this->client->loginUser($this->createUser('admin@test.com', ['ROLE_ADMIN']));
         $crawler = $this->client->request('GET', '/admin/tags');
-        $token = $crawler->filter('form[action="/admin/tags/' . $tag->getId() . '/delete"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action="/admin/tags/'.$tag->getId().'/delete"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/admin/tags/' . $tag->getId() . '/delete', ['_token' => $token]);
+        $this->client->request('POST', '/admin/tags/'.$tag->getId().'/delete', ['_token' => $token]);
 
         self::assertResponseRedirects('/admin/tags');
 
@@ -181,7 +181,7 @@ final class TagControllerTest extends WebTestCase
         $tag = $this->createTag('Bug');
 
         $this->client->loginUser($this->createUser('admin@test.com', ['ROLE_ADMIN']));
-        $this->client->request('POST', '/admin/tags/' . $tag->getId() . '/delete', ['_token' => 'nope']);
+        $this->client->request('POST', '/admin/tags/'.$tag->getId().'/delete', ['_token' => 'nope']);
 
         self::assertResponseRedirects('/admin/tags');
 

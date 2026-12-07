@@ -19,7 +19,7 @@ final readonly class AttachmentStorage
             mkdir($this->directory, 0775, true);
         }
 
-        $storedName = bin2hex(random_bytes(16)) . '.' . ($file->guessExtension() ?: 'bin');
+        $storedName = bin2hex(random_bytes(16)).'.'.($file->guessExtension() ?: 'bin');
         $file->move($this->directory, $storedName);
 
         return $storedName;
@@ -27,7 +27,7 @@ final readonly class AttachmentStorage
 
     public function path(string $storedName): string
     {
-        return $this->directory . DIRECTORY_SEPARATOR . basename($storedName);
+        return $this->directory.DIRECTORY_SEPARATOR.basename($storedName);
     }
 
     public function delete(string $storedName): void

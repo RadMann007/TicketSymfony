@@ -5,7 +5,6 @@ namespace App\Tests\Command;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketStatus;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -22,7 +21,7 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
      * Date fige pour que les tests ne dépendent ni du jour réel ni du fuseau
      * horaire de la machine.
      */
-    private const NOW = '2026-11-25 10:00:00';
+    private const string NOW = '2026-11-25 10:00:00';
 
     private EntityManagerInterface $entityManager;
 
@@ -49,7 +48,7 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
         // Un seul e-mail par destinataire, même quand plusieurs tickets le concernent.
         self::assertEmailCount(2);
 
-        $emails = $this->indexByRecipient(self::getMailerMessages());
+        $emails = $this->indexByRecipient($this->sentEmails());
 
         self::assertArrayHasKey('owner@test.com', $emails);
         self::assertArrayHasKey('assignee@test.com', $emails);
@@ -80,8 +79,7 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
         $tester = $this->executeReminderCommand();
 
         self::assertEmailCount(1);
-        $email = self::getMailerMessage();
-        self::assertNotNull($email);
+        $email = $this->firstEmail();
 
         // Objet, corps et sortie console disent tous « demain ».
         self::assertSame(
@@ -138,8 +136,7 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
         $this->executeReminderCommand();
 
         self::assertEmailCount(1);
-        $email = self::getMailerMessage();
-        self::assertNotNull($email);
+        $email = $this->firstEmail();
         self::assertEmailHtmlBodyContains($email, 'Retard hebdomadaire');
         self::assertEmailHtmlBodyContains($email, '7 jour(s)');
         self::assertStringNotContainsString('Retard de huit jours', (string) $email->getHtmlBody());
@@ -165,17 +162,16 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
         $this->executeReminderCommand();
 
         self::assertEmailCount(1);
-        $email = self::getMailerMessage();
-        self::assertNotNull($email);
+        $email = $this->firstEmail();
         self::assertEmailHtmlBodyContains($email, 'En cours à relancer');
     }
 
     /**
      * Échéance exprimée en jours par rapport à la date figée du test.
      */
-    private function dueDate(int $offsetDays): DateTimeImmutable
+    private function dueDate(int $offsetDays): \DateTimeImmutable
     {
-        return (new DateTimeImmutable(self::NOW))->modify(sprintf('%+d day', $offsetDays))->setTime(0, 0);
+        return new \DateTimeImmutable(self::NOW)->modify(sprintf('%+d day', $offsetDays))->setTime(0, 0);
     }
 
     private function createUser(string $email): User
@@ -193,13 +189,13 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
     private function createTicket(
         User $owner,
         string $name,
-        ?DateTimeImmutable $dueDate,
+        ?\DateTimeImmutable $dueDate,
         TicketStatus $status = TicketStatus::Open,
         ?User $assignedTo = null,
     ): Ticket {
         $ticket = new Ticket();
         $ticket->setName($name);
-        $ticket->setCreatedAt(new DateTimeImmutable(self::NOW));
+        $ticket->setCreatedAt(new \DateTimeImmutable(self::NOW));
         $ticket->setStatus($status);
         $ticket->setDueDate($dueDate);
         $ticket->setOwner($owner);
@@ -209,6 +205,25 @@ final class RemindDeadlinesCommandTest extends KernelTestCase
         $this->entityManager->flush();
 
         return $ticket;
+    }
+
+    /**
+     * @return list<Email>
+     */
+    private function sentEmails(): array
+    {
+        return array_values(array_filter(
+            self::getMailerMessages(),
+            static fn ($message): bool => $message instanceof Email,
+        ));
+    }
+
+    private function firstEmail(): Email
+    {
+        $emails = $this->sentEmails();
+        self::assertNotEmpty($emails);
+
+        return $emails[0];
     }
 
     /**

@@ -5,7 +5,6 @@ namespace App\Service;
 use App\Entity\User;
 use App\Enum\TicketPriority;
 use App\Repository\TicketRepository;
-use DateTimeImmutable;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
@@ -13,7 +12,7 @@ use Symfony\Component\Clock\ClockInterface;
  */
 final readonly class DashboardAnalytics
 {
-    private const WEEK_COUNT = 8;
+    private const int WEEK_COUNT = 8;
 
     public function __construct(
         private TicketRepository $tickets,
@@ -29,7 +28,7 @@ final readonly class DashboardAnalytics
      *     onTimeCount: int,
      *     dueDateCount: int,
      *     maxWeekly: int,
-     *     weeks: list<array{start: DateTimeImmutable, created: int, resolved: int}>,
+     *     weeks: list<array{start: \DateTimeImmutable, created: int, resolved: int}>,
      *     openTotal: int,
      *     openByPriority: list<array{priority: TicketPriority, count: int, share: int}>
      * }
@@ -45,7 +44,7 @@ final readonly class DashboardAnalytics
         $aggregates = $this->tickets->aggregateAnalytics(
             $user,
             $seeAll,
-            array_map(static fn (array $week): DateTimeImmutable => $week['start'], $weekList),
+            array_map(static fn (array $week): \DateTimeImmutable => $week['start'], $weekList),
         );
 
         foreach ($weekList as $index => $week) {
@@ -90,9 +89,9 @@ final readonly class DashboardAnalytics
     }
 
     /**
-     * @return array<string, array{start: DateTimeImmutable, created: int, resolved: int}>
+     * @return array<string, array{start: \DateTimeImmutable, created: int, resolved: int}>
      */
-    private function emptyWeeks(DateTimeImmutable $today): array
+    private function emptyWeeks(\DateTimeImmutable $today): array
     {
         $currentWeek = $this->weekStart($today);
         $weeks = [];
@@ -109,7 +108,7 @@ final readonly class DashboardAnalytics
         return $weeks;
     }
 
-    private function weekStart(DateTimeImmutable $date): DateTimeImmutable
+    private function weekStart(\DateTimeImmutable $date): \DateTimeImmutable
     {
         return $date->setTime(0, 0)->modify('monday this week');
     }

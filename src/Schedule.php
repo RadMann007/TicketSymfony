@@ -21,13 +21,13 @@ use Symfony\Contracts\Cache\CacheInterface;
 class Schedule implements ScheduleProviderInterface
 {
     public function __construct(
-        private CacheInterface $cache,
+        private readonly CacheInterface $cache,
     ) {
     }
 
     public function getSchedule(): SymfonySchedule
     {
-        return (new SymfonySchedule())
+        return new SymfonySchedule()
             ->stateful($this->cache) // ensure missed tasks are executed
             ->processOnlyLastMissedRun(true) // ensure only last missed task is run
             ->add(RecurringMessage::cron(

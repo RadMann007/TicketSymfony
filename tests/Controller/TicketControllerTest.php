@@ -2,7 +2,6 @@
 
 namespace App\Tests\Controller;
 
-use App\Entity\Attachment;
 use App\Entity\Comment;
 use App\Entity\Tag;
 use App\Entity\Ticket;
@@ -15,11 +14,10 @@ use App\Repository\AttachmentRepository;
 use App\Repository\TicketEventRepository;
 use App\Repository\TicketRepository;
 use App\Service\AttachmentStorage;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\DomCrawler\Form;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final class TicketControllerTest extends WebTestCase
@@ -42,6 +40,10 @@ final class TicketControllerTest extends WebTestCase
     private function tickTag(Form $form, Tag $tag, bool $checked = true): void
     {
         foreach ($form['ticket[tags]'] as $field) {
+            if (!$field instanceof ChoiceFormField) {
+                continue;
+            }
+
             if (in_array((string) $tag->getId(), $field->availableOptionValues(), true)) {
                 $checked ? $field->tick() : $field->untick();
 
@@ -83,12 +85,12 @@ final class TicketControllerTest extends WebTestCase
         ?string $comment = null,
         TicketStatus $status = TicketStatus::Open,
         ?TicketPriority $priority = null,
-        ?DateTimeImmutable $dueDate = null,
+        ?\DateTimeImmutable $dueDate = null,
     ): Ticket {
         $ticket = new Ticket();
         $ticket->setName($name);
         $ticket->setStatus($status);
-        $ticket->setCreatedAt(new DateTimeImmutable());
+        $ticket->setCreatedAt(new \DateTimeImmutable());
         $ticket->setOwner($owner);
         $ticket->setComment($comment);
 
@@ -168,9 +170,9 @@ final class TicketControllerTest extends WebTestCase
     public function testIndexFiltersOverdueTickets(): void
     {
         $user = $this->createUser();
-        $this->createTicket($user, 'Ticket en retard', null, TicketStatus::Open, null, new DateTimeImmutable('-3 days'));
-        $this->createTicket($user, 'Ticket à venir', null, TicketStatus::Open, null, new DateTimeImmutable('+3 days'));
-        $this->createTicket($user, 'Retard déjà réglé', null, TicketStatus::Done, null, new DateTimeImmutable('-3 days'));
+        $this->createTicket($user, 'Ticket en retard', null, TicketStatus::Open, null, new \DateTimeImmutable('-3 days'));
+        $this->createTicket($user, 'Ticket à venir', null, TicketStatus::Open, null, new \DateTimeImmutable('+3 days'));
+        $this->createTicket($user, 'Retard déjà réglé', null, TicketStatus::Done, null, new \DateTimeImmutable('-3 days'));
 
         $this->client->loginUser($user);
         $this->client->request('GET', '/', ['overdue' => '1']);
@@ -252,7 +254,7 @@ final class TicketControllerTest extends WebTestCase
         $ticket = $this->createTicket($user, 'Editable ticket');
 
         $this->client->loginUser($user);
-        $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
 
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Editable ticket', (string) $this->client->getResponse()->getContent());
@@ -265,7 +267,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($user);
 
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         $form = $crawler->selectButton('Enregistrer les modifications')->form();
         $form['ticket[name]'] = 'Updated name';
         $form['ticket[comment]'] = 'Updated comment';
@@ -274,7 +276,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->submit($form);
 
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
 
         $ticketRepository = static::getContainer()->get(TicketRepository::class);
         $updatedTicket = $ticketRepository->find($ticket->getId());
@@ -293,21 +295,21 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($admin);
 
-        $crawler = $this->client->request('GET', '/ticket/' . $ticketId . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticketId.'/edit');
         $form = $crawler->selectButton('Enregistrer les modifications')->form();
         $form['ticket[priority]']->select('high');
         $form['ticket[dueDate]'] = '2027-01-15';
         $form['ticket[assignedTo]']->select((string) $owner->getId());
         $this->client->submit($form);
 
-        self::assertResponseRedirects('/ticket/' . $ticketId . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticketId.'/edit');
 
         $this->client->loginUser($owner);
         $crawler = $this->client->request('GET', '/');
         $token = $crawler
-            ->filter('form[action*="/ticket/' . $ticketId . '/status"] input[name="_token"]')
+            ->filter('form[action*="/ticket/'.$ticketId.'/status"] input[name="_token"]')
             ->attr('value');
-        $this->client->request('POST', '/ticket/' . $ticketId . '/status', [
+        $this->client->request('POST', '/ticket/'.$ticketId.'/status', [
             '_token' => $token,
             'status' => 'done',
         ]);
@@ -328,7 +330,8 @@ final class TicketControllerTest extends WebTestCase
         self::assertSame('owner@test.com', $byType[TicketEvent::TYPE_ASSIGNED]->getNewValue());
 
         self::assertSame('Ouvert', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getOldValue());
-        self::assertSame('Terminé', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getNewValue());    }
+        self::assertSame('Terminé', $byType[TicketEvent::TYPE_STATUS_CHANGED]->getNewValue());
+    }
 
     public function testDeleteWithValidCsrfDeletesTicket(): void
     {
@@ -338,9 +341,9 @@ final class TicketControllerTest extends WebTestCase
         $this->client->loginUser($user);
 
         $crawler = $this->client->request('GET', '/');
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/delete"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/'.$ticket->getId().'/delete"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/delete', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/delete', [
             '_token' => $token,
         ]);
 
@@ -357,7 +360,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($user);
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/delete', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/delete', [
             '_token' => 'invalid-token',
         ]);
 
@@ -375,10 +378,10 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($other);
 
-        $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         self::assertResponseStatusCodeSame(403);
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/edit', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/edit', [
             'ticket' => [
                 'name' => 'Ticket piraté',
                 'comment' => 'Modification non autorisée.',
@@ -399,7 +402,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($other);
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/delete', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/delete', [
             '_token' => 'dummy',
         ]);
 
@@ -414,9 +417,9 @@ final class TicketControllerTest extends WebTestCase
         $this->client->loginUser($user);
 
         $crawler = $this->client->request('GET', '/');
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/'.$ticket->getId().'/status"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/status', [
             '_token' => $token,
         ]);
 
@@ -427,7 +430,7 @@ final class TicketControllerTest extends WebTestCase
         self::assertSame(TicketStatus::InProgress, $updatedTicket->getStatus());
 
         // Un second clic termine le ticket.
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/status', [
             '_token' => $token,
         ]);
 
@@ -445,9 +448,9 @@ final class TicketControllerTest extends WebTestCase
         $this->client->loginUser($user);
 
         $crawler = $this->client->request('GET', '/');
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/'.$ticket->getId().'/status"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/status', [
             '_token' => $token,
             'status' => 'done',
         ]);
@@ -467,11 +470,11 @@ final class TicketControllerTest extends WebTestCase
         $this->client->loginUser($user);
 
         $crawler = $this->client->request('GET', '/');
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/'.$ticket->getId().'/status"] input[name="_token"]')->attr('value');
 
         $this->client->request(
             'POST',
-            '/ticket/' . $ticket->getId() . '/status',
+            '/ticket/'.$ticket->getId().'/status',
             ['_token' => $token, 'status' => 'in_progress'],
             server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'application/json'],
         );
@@ -495,7 +498,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($user);
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/status', [
             '_token' => 'invalid-token',
             'status' => 'done',
         ]);
@@ -516,7 +519,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->request(
             'POST',
-            '/ticket/' . $ticket->getId() . '/status',
+            '/ticket/'.$ticket->getId().'/status',
             ['_token' => 'invalid-token', 'status' => 'done'],
             server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'application/json'],
         );
@@ -532,9 +535,9 @@ final class TicketControllerTest extends WebTestCase
         $this->client->loginUser($user);
 
         $crawler = $this->client->request('GET', '/');
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/'.$ticket->getId().'/status"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/status', [
             '_token' => $token,
             '_q' => 'search-term',
         ]);
@@ -550,7 +553,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($other);
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/status', [
             '_token' => 'dummy',
         ]);
 
@@ -567,7 +570,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($admin);
 
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         self::assertResponseIsSuccessful();
         self::assertCount(1, $crawler->filter('select[name="ticket[assignedTo]"]'));
 
@@ -575,7 +578,7 @@ final class TicketControllerTest extends WebTestCase
         $form['ticket[assignedTo]']->select((string) $assigneeId);
         $this->client->submit($form);
 
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
 
         $this->entityManager->clear();
         $updated = $this->entityManager->getRepository(Ticket::class)->find($ticket->getId());
@@ -590,7 +593,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($owner);
 
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
 
         self::assertResponseIsSuccessful();
         self::assertCount(0, $crawler->filter('select[name="ticket[assignedTo]"]'));
@@ -610,9 +613,9 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Ticket assigné');
 
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/'.$ticket->getId().'/status"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/status', [
             '_token' => $token,
         ]);
 
@@ -633,7 +636,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($assignee);
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/delete', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/delete', [
             '_token' => 'dummy',
         ]);
 
@@ -647,7 +650,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($owner);
 
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Aucun commentaire pour le moment.');
 
@@ -655,7 +658,7 @@ final class TicketControllerTest extends WebTestCase
         $form['comment[content]'] = 'Un premier commentaire.';
         $this->client->submit($form);
 
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
 
         $this->client->followRedirect();
         self::assertSelectorTextContains('body', 'Un premier commentaire.');
@@ -670,7 +673,7 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($other);
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/comment', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/comment', [
             'comment' => ['content' => 'Je ne devrais pas pouvoir.'],
         ]);
 
@@ -684,17 +687,17 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($owner);
 
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         $token = $crawler->filter('form[name="comment"] input[name="comment[_token]"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/comment', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/comment', [
             'comment' => [
                 'content' => '',
                 '_token' => $token,
             ],
         ]);
 
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
 
         $this->client->followRedirect();
         self::assertSelectorTextContains('body', 'Le commentaire ne peut pas être vide.');
@@ -713,7 +716,7 @@ final class TicketControllerTest extends WebTestCase
             null,
             TicketStatus::Open,
             TicketPriority::High,
-            new DateTimeImmutable('2026-12-31'),
+            new \DateTimeImmutable('2026-12-31'),
         );
 
         $this->client->loginUser($owner);
@@ -759,15 +762,15 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($user);
 
-        $tmp = sys_get_temp_dir() . '/note.txt';
+        $tmp = sys_get_temp_dir().'/note.txt';
         file_put_contents($tmp, 'hello world');
 
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         $form = $crawler->selectButton('Envoyer')->form();
         $form['attachment_upload[file]']->upload($tmp);
         $this->client->submit($form);
 
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
 
         $attachmentRepository = static::getContainer()->get(AttachmentRepository::class);
         $attachments = $attachmentRepository->findBy(['ticket' => $ticket]);
@@ -778,19 +781,19 @@ final class TicketControllerTest extends WebTestCase
         $storedPath = $storage->path($attachments[0]->getStoredName());
         self::assertFileExists($storedPath);
 
-        $this->client->request('GET', '/ticket/attachment/' . $attachments[0]->getId() . '/download');
+        $this->client->request('GET', '/ticket/attachment/'.$attachments[0]->getId().'/download');
         self::assertResponseIsSuccessful();
 
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         $token = $crawler
-            ->filter('form[action*="/ticket/attachment/' . $attachments[0]->getId() . '/delete"] input[name="_token"]')
+            ->filter('form[action*="/ticket/attachment/'.$attachments[0]->getId().'/delete"] input[name="_token"]')
             ->attr('value');
 
-        $this->client->request('POST', '/ticket/attachment/' . $attachments[0]->getId() . '/delete', [
+        $this->client->request('POST', '/ticket/attachment/'.$attachments[0]->getId().'/delete', [
             '_token' => $token,
         ]);
 
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
         self::assertCount(0, $attachmentRepository->findBy(['ticket' => $ticket]));
         self::assertFileDoesNotExist($storedPath);
     }
@@ -803,15 +806,15 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($user);
 
-        $tmp = sys_get_temp_dir() . '/facture.txt';
+        $tmp = sys_get_temp_dir().'/facture.txt';
         file_put_contents($tmp, 'facture');
 
-        $crawler = $this->client->request('GET', '/ticket/' . $ticketId . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticketId.'/edit');
         $form = $crawler->selectButton('Envoyer')->form();
         $form['attachment_upload[file]']->upload($tmp);
         $this->client->submit($form);
 
-        self::assertResponseRedirects('/ticket/' . $ticketId . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticketId.'/edit');
 
         $attachmentRepository = static::getContainer()->get(AttachmentRepository::class);
         $attachment = $attachmentRepository->findOneBy(['ticket' => $ticket]);
@@ -823,10 +826,10 @@ final class TicketControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/');
         $token = $crawler
-            ->filter('form[action*="/ticket/' . $ticketId . '/delete"] input[name="_token"]')
+            ->filter('form[action*="/ticket/'.$ticketId.'/delete"] input[name="_token"]')
             ->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticketId . '/delete', [
+        $this->client->request('POST', '/ticket/'.$ticketId.'/delete', [
             '_token' => $token,
         ]);
 
@@ -841,25 +844,25 @@ final class TicketControllerTest extends WebTestCase
         $other = $this->createUser('other@test.com');
         $ticket = $this->createTicket($owner, 'Ticket avec pièce jointe');
 
-        $tmp = sys_get_temp_dir() . '/note.txt';
+        $tmp = sys_get_temp_dir().'/note.txt';
         file_put_contents($tmp, 'hello world');
 
         $this->client->loginUser($owner);
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         $form = $crawler->selectButton('Envoyer')->form();
         $form['attachment_upload[file]']->upload($tmp);
         $this->client->submit($form);
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
 
         $attachment = static::getContainer()->get(AttachmentRepository::class)->findOneBy(['ticket' => $ticket]);
         self::assertNotNull($attachment);
 
         $this->client->loginUser($other);
 
-        $this->client->request('GET', '/ticket/attachment/' . $attachment->getId() . '/download');
+        $this->client->request('GET', '/ticket/attachment/'.$attachment->getId().'/download');
         self::assertResponseStatusCodeSame(403);
 
-        $this->client->request('POST', '/ticket/attachment/' . $attachment->getId() . '/delete');
+        $this->client->request('POST', '/ticket/attachment/'.$attachment->getId().'/delete');
         self::assertResponseStatusCodeSame(403);
     }
 
@@ -868,16 +871,16 @@ final class TicketControllerTest extends WebTestCase
         $user = $this->createUser();
         $ticket = $this->createTicket($user, 'Ticket avec upload refusé');
 
-        $tmp = sys_get_temp_dir() . '/page.html';
+        $tmp = sys_get_temp_dir().'/page.html';
         file_put_contents($tmp, '<script>alert(1)</script>');
 
         $this->client->loginUser($user);
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         $form = $crawler->selectButton('Envoyer')->form();
         $form['attachment_upload[file]']->upload($tmp);
         $this->client->submit($form);
 
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
 
         $attachments = static::getContainer()->get(AttachmentRepository::class)->findBy(['ticket' => $ticket]);
         self::assertCount(0, $attachments);
@@ -889,12 +892,12 @@ final class TicketControllerTest extends WebTestCase
         $ticket = $this->createTicket($user, 'Ticket historique commentaire');
 
         $this->client->loginUser($user);
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         $form = $crawler->selectButton('Publier')->form();
         $form['comment[content]'] = 'Premier commentaire.';
         $this->client->submit($form);
 
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
 
         $events = static::getContainer()->get(TicketEventRepository::class)->findBy(['ticket' => $ticket->getId()]);
         $types = array_map(static fn (TicketEvent $e): string => $e->getType(), $events);
@@ -947,9 +950,9 @@ final class TicketControllerTest extends WebTestCase
     {
         $user = $this->createUser();
         $early = $this->createTicket($user, 'Ticket ancien');
-        $early->setCreatedAt(new DateTimeImmutable('2026-01-10 12:00:00'));
+        $early->setCreatedAt(new \DateTimeImmutable('2026-01-10 12:00:00'));
         $late = $this->createTicket($user, 'Ticket récent');
-        $late->setCreatedAt(new DateTimeImmutable('2026-06-15 12:00:00'));
+        $late->setCreatedAt(new \DateTimeImmutable('2026-06-15 12:00:00'));
         $this->entityManager->flush();
 
         $this->client->loginUser($user);
@@ -1008,14 +1011,14 @@ final class TicketControllerTest extends WebTestCase
 
         $this->client->loginUser($user);
         $crawler = $this->client->request('GET', '/', ['tag' => (string) $bug->getId()]);
-        $token = $crawler->filter('form[action*="/ticket/' . $ticket->getId() . '/status"] input[name="_token"]')->attr('value');
+        $token = $crawler->filter('form[action*="/ticket/'.$ticket->getId().'/status"] input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/ticket/' . $ticket->getId() . '/status', [
+        $this->client->request('POST', '/ticket/'.$ticket->getId().'/status', [
             '_token' => $token,
             '_tag' => (string) $bug->getId(),
         ]);
 
-        self::assertResponseRedirects('/?tag=' . $bug->getId());
+        self::assertResponseRedirects('/?tag='.$bug->getId());
     }
 
     public function testCreateTicketStoresSelectedTags(): void
@@ -1050,14 +1053,14 @@ final class TicketControllerTest extends WebTestCase
         $this->entityManager->flush();
 
         $this->client->loginUser($user);
-        $crawler = $this->client->request('GET', '/ticket/' . $ticket->getId() . '/edit');
+        $crawler = $this->client->request('GET', '/ticket/'.$ticket->getId().'/edit');
         $form = $crawler->selectButton('Enregistrer les modifications')->form();
         $this->tickTag($form, $bug, false);
         $this->tickTag($form, $improvement);
 
         $this->client->submit($form);
 
-        self::assertResponseRedirects('/ticket/' . $ticket->getId() . '/edit');
+        self::assertResponseRedirects('/ticket/'.$ticket->getId().'/edit');
 
         $this->entityManager->clear();
         $updated = static::getContainer()->get(TicketRepository::class)->find($ticket->getId());

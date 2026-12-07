@@ -9,7 +9,6 @@ use App\Entity\User;
 use App\Enum\TagColor;
 use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
-use DateTimeImmutable;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -23,7 +22,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  */
 final class AppFixtures extends Fixture
 {
-    private const PASSWORD = 'password';
+    private const string PASSWORD = 'password';
 
     public function __construct(
         private readonly UserPasswordHasherInterface $passwordHasher,
@@ -112,7 +111,7 @@ final class AppFixtures extends Fixture
             "Notification email à la création d'un ticket",
             'Mot de passe oublié ne fonctionne pas',
             'Améliorer les performances du tableau de bord',
-            "Ajouter la pagination côté API",
+            'Ajouter la pagination côté API',
             'Le bouton Supprimer reste grisé',
             'Mauvaise redirection après connexion',
             "Documenter les endpoints de l'API",
@@ -120,7 +119,7 @@ final class AppFixtures extends Fixture
             'Export Excel en plus du CSV',
             'Recherche insensible à la casse',
             "Les rôles ne s'affichent pas en badges",
-            "Ticket supprimé par erreur : ajouter une confirmation",
+            'Ticket supprimé par erreur : ajouter une confirmation',
             'Lenteur sur la liste des utilisateurs',
             'Ajouter une page de profil',
             'Changer le mot de passe depuis le profil',
@@ -131,7 +130,7 @@ final class AppFixtures extends Fixture
             'Ajouter des tests fonctionnels',
             'Corriger les fautes dans les emails',
             'Gérer les sessions expirées',
-            "Accès admin à tous les tickets",
+            'Accès admin à tous les tickets',
             "Améliorer l'accessibilité du menu",
             'Icône manquante sur le bouton Exporter',
             'Nettoyer les dépendances inutilisées',
@@ -172,14 +171,14 @@ final class AppFixtures extends Fixture
         for ($i = 0; $i < $total; ++$i) {
             $ticket = new Ticket();
             $ticket->setName($titles[$i]);
-            $ticket->setComment(mt_rand(1, 4) === 1 ? null : $comments[array_rand($comments)]);
+            $ticket->setComment(1 === mt_rand(1, 4) ? null : $comments[array_rand($comments)]);
 
-        $isDone = $i >= 5 && mt_rand(1, 100) <= 55;
-        $ticket->setStatus(match (true) {
-            $isDone => TicketStatus::Done,
-            mt_rand(1, 100) <= 35 => TicketStatus::InProgress,
-            default => TicketStatus::Open,
-        });
+            $isDone = $i >= 5 && mt_rand(1, 100) <= 55;
+            $ticket->setStatus(match (true) {
+                $isDone => TicketStatus::Done,
+                mt_rand(1, 100) <= 35 => TicketStatus::InProgress,
+                default => TicketStatus::Open,
+            });
 
             // Priorités pondérées : surtout des tickets normaux, quelques urgences.
             $priorities = [
@@ -191,7 +190,7 @@ final class AppFixtures extends Fixture
             $ticket->setPriority($priorities[array_rand($priorities)]);
 
             $daysAgo = $i < 5 ? $i : mt_rand(5, 89);
-            $createdAt = (new DateTimeImmutable('today'))
+            $createdAt = new \DateTimeImmutable('today')
                 ->modify(sprintf('-%d days', $daysAgo))
                 ->setTime(mt_rand(8, 18), mt_rand(0, 59));
             $ticket->setCreatedAt($createdAt);
@@ -199,14 +198,14 @@ final class AppFixtures extends Fixture
             // Un ticket terminé a une date de complétion plausible, postérieure à sa création.
             if ($ticket->isDone()) {
                 $completedAt = $createdAt->modify(sprintf('+%d days', mt_rand(1, 21)));
-                $now = new DateTimeImmutable();
+                $now = new \DateTimeImmutable();
                 $ticket->setCompletedAt($completedAt > $now ? $now : $completedAt);
             }
 
             // Les tickets ouverts ont une échéance, dont une partie déjà dépassée.
             if (!$ticket->isDone()) {
                 $dueOffset = mt_rand(1, 100) <= 35 ? -mt_rand(1, 21) : mt_rand(1, 30);
-                $ticket->setDueDate((new DateTimeImmutable('today'))->modify(sprintf('%+d days', $dueOffset)));
+                $ticket->setDueDate(new \DateTimeImmutable('today')->modify(sprintf('%+d days', $dueOffset)));
             } elseif (mt_rand(1, 100) <= 40) {
                 $ticket->setDueDate($ticket->getCreatedAt()->modify(sprintf('+%d days', mt_rand(1, 21))));
             }
@@ -251,7 +250,7 @@ final class AppFixtures extends Fixture
             'Je prends le ticket en charge.',
         ];
 
-        $now = new DateTimeImmutable();
+        $now = new \DateTimeImmutable();
 
         foreach ($tickets as $ticket) {
             if (mt_rand(1, 100) > 60) {
