@@ -122,6 +122,115 @@ final class TicketHistoryListenerTest extends KernelTestCase
         self::assertSame('Amélioration', $tagEvents[0]->getNewValue());
     }
 
+    public function testRecordsTagAddedToTicketWithoutTags(): void
+    {
+        $owner = $this->createOwner();
+        $bug = $this->createTag('Bug');
+
+        $ticket = $this->createTicket($owner);
+        $this->entityManager->flush();
+        self::assertSame([], $this->tagEvents($ticket));
+
+        $ticket->addTag($bug);
+        $this->entityManager->flush();
+
+        $tagEvents = $this->tagEvents($ticket);
+        self::assertCount(1, $tagEvents);
+        self::assertSame('Aucune', $tagEvents[0]->getOldValue());
+        self::assertSame('Bug', $tagEvents[0]->getNewValue());
+    }
+
+    public function testRecordsRemovalOfTheLastTag(): void
+    {
+        $owner = $this->createOwner();
+        $bug = $this->createTag('Bug');
+
+        $ticket = $this->createTicket($owner);
+        $ticket->addTag($bug);
+        $this->entityManager->flush();
+        self::assertSame([], $this->tagEvents($ticket));
+
+        $ticket->removeTag($bug);
+        $this->entityManager->flush();
+
+        $tagEvents = $this->tagEvents($ticket);
+        self::assertCount(1, $tagEvents);
+        self::assertSame('Bug', $tagEvents[0]->getOldValue());
+        self::assertSame('Aucune', $tagEvents[0]->getNewValue());
+    }
+
+    public function testRecordsClearingAllTags(): void
+    {
+        $owner = $this->createOwner();
+        $bug = $this->createTag('Bug');
+        $improvement = $this->createTag('Amélioration', TagColor::Green);
+
+        $ticket = $this->createTicket($owner);
+        $ticket->addTag($bug);
+        $ticket->addTag($improvement);
+        $this->entityManager->flush();
+        self::assertSame([], $this->tagEvents($ticket));
+
+        // clear() est planifié en collection deletion, pas en update.
+        $ticket->getTags()->clear();
+        $this->entityManager->flush();
+
+        $tagEvents = $this->tagEvents($ticket);
+        self::assertCount(1, $tagEvents);
+        self::assertSame('Amélioration, Bug', $tagEvents[0]->getOldValue());
+        self::assertSame('Aucune', $tagEvents[0]->getNewValue());
+    }
+
+    public function testRecordsNoTagEventWhenNothingChanges(): void
+    {
+        $owner = $this->createOwner();
+        $bug = $this->createTag('Bug');
+
+        $ticket = $this->createTicket($owner);
+        $ticket->addTag($bug);
+        $this->entityManager->flush();
+
+        // Un flush sans modification ne doit produire aucun événement.
+        $this->entityManager->flush();
+
+        self::assertSame([], $this->tagEvents($ticket));
+    }
+
+    public function testRecordsTagDeletionForEachAffectedTicket(): void
+    {
+        $owner = $this->createOwner();
+        $bug = $this->createTag('Bug');
+
+        $first = $this->createTicket($owner, 'Premier ticket');
+        $first->addTag($bug);
+        $second = $this->createTicket($owner, 'Second ticket');
+        $second->addTag($bug);
+        $untagged = $this->createTicket($owner, 'Sans étiquette');
+        $this->entityManager->flush();
+
+        // Suppression « admin » : la cascade SQL vide ticket_tag, mais le
+        // listener doit écrire un événement pour chaque ticket concerné.
+        $this->entityManager->remove($bug);
+        $this->entityManager->flush();
+
+        foreach ([$first, $second] as $ticket) {
+            $tagEvents = $this->tagEvents($ticket);
+            self::assertCount(1, $tagEvents);
+            self::assertSame('Bug', $tagEvents[0]->getOldValue());
+            self::assertSame('Aucune', $tagEvents[0]->getNewValue());
+        }
+
+        self::assertSame([], $this->tagEvents($untagged));
+
+        // Les tickets survivent à la suppression de l'étiquette, désormais
+        // détachée par la cascade de la base.
+        $firstId = (int) $first->getId();
+        $this->entityManager->clear();
+        $reloaded = $this->entityManager->find(Ticket::class, $firstId);
+        self::assertNotNull($reloaded);
+        self::assertCount(0, $reloaded->getTags());
+    }
+
     /**
      * @return list<TicketEvent>
      */
@@ -134,6 +243,39 @@ final class TicketHistoryListenerTest extends KernelTestCase
             $events,
             static fn (TicketEvent $event): bool => TicketEvent::TYPE_TAGS_CHANGED === $event->getType(),
         ));
+    }
+
+    private function createOwner(): User
+    {
+        $owner = new User();
+        $owner->setEmail('history@test.com');
+        $owner->setPassword('irrelevant');
+        $this->entityManager->persist($owner);
+        $this->entityManager->flush();
+
+        return $owner;
+    }
+
+    private function createTag(string $name, TagColor $color = TagColor::Red): Tag
+    {
+        $tag = new Tag();
+        $tag->setName($name);
+        $tag->setColor($color);
+        $this->entityManager->persist($tag);
+
+        return $tag;
+    }
+
+    private function createTicket(User $owner, string $name = 'Ticket étiqueté'): Ticket
+    {
+        $ticket = new Ticket();
+        $ticket->setName($name);
+        $ticket->setStatus(TicketStatus::Open);
+        $ticket->setCreatedAt(new DateTimeImmutable());
+        $ticket->setOwner($owner);
+        $this->entityManager->persist($ticket);
+
+        return $ticket;
     }
 
     private function purge(): void

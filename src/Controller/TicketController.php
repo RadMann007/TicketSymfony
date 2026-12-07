@@ -34,22 +34,27 @@ final class TicketController extends AbstractController
     {
         $filters = $this->readFilters($req, $userRepository, $tagRepository);
 
+        // Une étiquette inconnue (lien enregistré vers une étiquette supprimée)
+        // ne doit jamais élargir la liste : on renvoie zéro ticket.
+        $tickets = $filters['unknownTag'] ? [] : $ticketRepository->findVisibleTo(
+            $this->getUser(),
+            $filters['q'],
+            $filters['priority'],
+            $filters['overdue'],
+            $filters['sort'],
+            $filters['statusFilter'],
+            $filters['assignee'],
+            $filters['unassigned'],
+            $filters['owner'],
+            $filters['createdFrom'],
+            $filters['createdTo'],
+            $filters['tags'],
+            $filters['activeOnly'],
+            $this->isGranted('ROLE_ADMIN'),
+        );
+
         $pagination = $paginator->paginate(
-            $ticketRepository->findVisibleTo(
-                $this->getUser(),
-                $filters['q'],
-                $filters['priority'],
-                $filters['overdue'],
-                $filters['sort'],
-                $filters['statusFilter'],
-                $filters['assignee'],
-                $filters['unassigned'],
-                $filters['owner'],
-                $filters['createdFrom'],
-                $filters['createdTo'],
-                $filters['tags'],
-                $this->isGranted('ROLE_ADMIN'),
-            ),
+            $tickets,
             $req->query->getInt('page', 1),
             10
         );
@@ -70,6 +75,7 @@ final class TicketController extends AbstractController
             'createdTo' => $filters['createdTo'],
             'tag' => $filters['tagParam'],
             'tagIds' => $filters['tagIds'],
+            'unknownTag' => $filters['unknownTag'],
             'tags' => $tagRepository->findAllOrdered(),
             'activeFilters' => $this->describeActiveFilters($filters),
             'users' => $isAdmin ? $userRepository->findBy([], ['email' => 'ASC']) : [],
@@ -292,7 +298,7 @@ final class TicketController extends AbstractController
         // « statut » de la liste n'y a pas de sens et masquerait des colonnes.
         $filters['statusFilter'] = null;
 
-        $tickets = $ticketRepository->findVisibleTo(
+        $tickets = $filters['unknownTag'] ? [] : $ticketRepository->findVisibleTo(
             $this->getUser(),
             $filters['q'],
             $filters['priority'],
@@ -305,6 +311,7 @@ final class TicketController extends AbstractController
             $filters['createdFrom'],
             $filters['createdTo'],
             $filters['tags'],
+            $filters['activeOnly'],
             $this->isGranted('ROLE_ADMIN'),
         );
 
@@ -333,6 +340,7 @@ final class TicketController extends AbstractController
             'createdTo' => $filters['createdTo'],
             'tag' => $filters['tagParam'],
             'tagIds' => $filters['tagIds'],
+            'unknownTag' => $filters['unknownTag'],
             'tags' => $tagRepository->findAllOrdered(),
             'users' => $isAdmin ? $userRepository->findBy([], ['email' => 'ASC']) : [],
             'isAdmin' => $isAdmin,
@@ -400,7 +408,7 @@ final class TicketController extends AbstractController
             unset($params['priority']);
         }
 
-        if (isset($params['status']) && 'all' !== $params['status'] && null === TicketStatus::tryFrom($params['status'])) {
+        if (isset($params['status']) && !in_array($params['status'], ['all', 'active'], true) && null === TicketStatus::tryFrom($params['status'])) {
             unset($params['status']);
         }
 
@@ -433,7 +441,7 @@ final class TicketController extends AbstractController
         $filters = $this->readFilters($req, $userRepository, $tagRepository);
         $user = $this->getUser();
 
-        $tickets = $ticketRepository->findVisibleTo(
+        $tickets = $filters['unknownTag'] ? [] : $ticketRepository->findVisibleTo(
             $user,
             $filters['q'],
             $filters['priority'],
@@ -446,6 +454,7 @@ final class TicketController extends AbstractController
             $filters['createdFrom'],
             $filters['createdTo'],
             $filters['tags'],
+            $filters['activeOnly'],
             $this->isGranted('ROLE_ADMIN'),
         );
 
@@ -492,7 +501,7 @@ final class TicketController extends AbstractController
     }
 
     /**
-     * @return array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tags: list<Tag>, tagIds: list<int>, tagParam: ?string}
+     * @return array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tags: list<Tag>, tagIds: list<int>, tagParam: ?string, activeOnly: bool, unknownTag: bool}
      */
     private function readFilters(Request $req, UserRepository $userRepository, TagRepository $tagRepository): array
     {
@@ -500,11 +509,16 @@ final class TicketController extends AbstractController
         $sort = (string) $req->query->get('tri', TicketRepository::SORT_RECENT);
         $requestedStatus = (string) $req->query->get('status', 'all');
 
+        // `active` est un pseudo-statut : « tout sauf terminé ». Le tableau de
+        // bord s'en sert pour que le lien d'une étiquette liste exactement les
+        // tickets que son compteur prend en compte.
+        $activeOnly = 'active' === $requestedStatus;
+
         $status = in_array(
             $requestedStatus,
             array_map(static fn (TicketStatus $status): string => $status->value, TicketStatus::cases()),
             true,
-        ) ? $requestedStatus : 'all';
+        ) ? $requestedStatus : ($activeOnly ? 'active' : 'all');
 
         $assigneeId = $req->query->get('assignee');
         $unassigned = 'none' === $assigneeId;
@@ -535,8 +549,15 @@ final class TicketController extends AbstractController
             }
         }
         $tagIds = array_values(array_unique($tagIds));
+        $requestedTagIds = $tagIds;
 
         $tags = [] === $tagIds ? [] : $tagRepository->findBy(['id' => $tagIds]);
+
+        // Un identifiant inconnu (étiquette supprimée, lien un peu ancien) ne
+        // doit pas être ignoré en silence : sinon `?tag=999999` afficherait
+        // tout et `?tag=12,999999` se comporterait comme `?tag=12`.
+        $unknownTag = count($tags) !== count($tagIds);
+
         usort($tags, static fn (Tag $a, Tag $b): int => strcasecmp((string) $a->getName(), (string) $b->getName()));
         $tagIds = array_map(static fn (Tag $tag): int => (int) $tag->getId(), $tags);
 
@@ -556,7 +577,9 @@ final class TicketController extends AbstractController
             'createdTo' => $createdTo,
             'tags' => $tags,
             'tagIds' => $tagIds,
-            'tagParam' => [] === $tagIds ? null : implode(',', $tagIds),
+            'tagParam' => [] === $requestedTagIds ? null : implode(',', $requestedTagIds),
+            'activeOnly' => $activeOnly,
+            'unknownTag' => $unknownTag,
         ];
     }
 
@@ -584,7 +607,7 @@ final class TicketController extends AbstractController
      * `override` (facultatif) remplace un paramètre au lieu de le supprimer :
      * c'est ce qui permet de retirer une seule étiquette d'un filtre multiple.
      *
-     * @param array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tags: list<Tag>, tagIds: list<int>, tagParam: ?string} $filters
+     * @param array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tags: list<Tag>, tagIds: list<int>, tagParam: ?string, activeOnly: bool, unknownTag: bool} $filters
      *
      * @return list<array{label: string, params: list<string>, override?: array<string, string|null>}>
      */
@@ -596,8 +619,21 @@ final class TicketController extends AbstractController
             $chips[] = ['label' => '« ' . $filters['q'] . ' »', 'params' => ['q']];
         }
 
+        if ($filters['unknownTag']) {
+            // Le filtre a été fourni mais ne correspond à aucune étiquette :
+            // on l'affiche pour expliquer la liste vide. Retirer la pastille
+            // conserve les étiquettes connues du même filtre.
+            $chips[] = [
+                'label' => 'Étiquette inconnue',
+                'params' => ['tag'],
+                'override' => ['tag' => [] === $filters['tagIds'] ? null : implode(',', $filters['tagIds'])],
+            ];
+        }
+
+        $requestedTagIds = null === $filters['tagParam'] ? [] : array_map('intval', explode(',', $filters['tagParam']));
+
         foreach ($filters['tags'] as $tag) {
-            $remaining = array_values(array_diff($filters['tagIds'], [(int) $tag->getId()]));
+            $remaining = array_values(array_diff($requestedTagIds, [(int) $tag->getId()]));
 
             $chips[] = [
                 'label' => 'Étiquette : ' . $tag->getName(),
@@ -614,9 +650,13 @@ final class TicketController extends AbstractController
             $chips[] = ['label' => 'En retard', 'params' => ['overdue']];
         }
 
-        $status = TicketStatus::tryFrom($filters['status']);
-        if (null !== $status) {
-            $chips[] = ['label' => 'Statut : ' . $status->label(), 'params' => ['status']];
+        if ($filters['activeOnly']) {
+            $chips[] = ['label' => 'Non terminés', 'params' => ['status']];
+        } else {
+            $status = TicketStatus::tryFrom($filters['status']);
+            if (null !== $status) {
+                $chips[] = ['label' => 'Statut : ' . $status->label(), 'params' => ['status']];
+            }
         }
 
         if ($filters['unassigned']) {

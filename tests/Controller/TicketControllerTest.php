@@ -776,6 +776,82 @@ final class TicketControllerTest extends WebTestCase
         self::assertStringNotContainsString('Ticket avec une seule', $csv);
     }
 
+    public function testExportWithUnknownTagReturnsNoRow(): void
+    {
+        $owner = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $ticket = $this->createTicket($owner, 'Ticket étiqueté');
+        $ticket->addTag($bug);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($owner);
+
+        // Étiquette entièrement inconnue, puis mélange valide/inconnu : dans
+        // les deux cas l'export ne doit pas retomber sur « tous les tickets ».
+        foreach (['999999', $bug->getId() . ',999999'] as $tagParam) {
+            $this->client->request('GET', '/ticket/export', ['tag' => $tagParam]);
+            $csv = (string) $this->client->getResponse()->getContent();
+            self::assertStringNotContainsString('Ticket étiqueté', $csv);
+        }
+    }
+
+    public function testExportLoadsTagsWithoutOneQueryPerTicket(): void
+    {
+        $owner = $this->createUser();
+        $bug = $this->createTag('Bug');
+
+        for ($i = 1; $i <= 15; ++$i) {
+            $ticket = $this->createTicket($owner, 'Ticket ' . $i);
+            $ticket->addTag($bug);
+        }
+        $this->entityManager->flush();
+
+        $this->client->loginUser($owner);
+
+        // Un premier appel démarre le noyau et laisse le collecteur se vider :
+        // le profil du second ne contient que la requête mesurée, pas le setup.
+        $this->client->request('GET', '/ticket/export');
+
+        $this->client->enableProfiler();
+        $this->client->request('GET', '/ticket/export');
+
+        self::assertResponseIsSuccessful();
+
+        $queryCount = $this->client->getProfile()->getCollector('db')->getQueryCount();
+        self::assertLessThanOrEqual(10, $queryCount, sprintf(
+            'L\'export a exécuté %d requêtes pour 15 tickets étiquetés : les étiquettes sont chargées en N+1.',
+            $queryCount,
+        ));
+    }
+
+    public function testKanbanLoadsTagsWithoutOneQueryPerTicket(): void
+    {
+        $owner = $this->createUser();
+        $bug = $this->createTag('Bug');
+
+        for ($i = 1; $i <= 15; ++$i) {
+            $ticket = $this->createTicket($owner, 'Carte ' . $i);
+            $ticket->addTag($bug);
+        }
+        $this->entityManager->flush();
+
+        $this->client->loginUser($owner);
+
+        // Idem : le premier appel initialise le noyau, le second est profilé.
+        $this->client->request('GET', '/tickets/kanban');
+
+        $this->client->enableProfiler();
+        $this->client->request('GET', '/tickets/kanban');
+
+        self::assertResponseIsSuccessful();
+
+        $queryCount = $this->client->getProfile()->getCollector('db')->getQueryCount();
+        self::assertLessThanOrEqual(10, $queryCount, sprintf(
+            'Le Kanban a exécuté %d requêtes pour 15 tickets étiquetés : les étiquettes sont chargées en N+1.',
+            $queryCount,
+        ));
+    }
+
     public function testUploadAndDeleteAttachment(): void
     {
         $user = $this->createUser();
@@ -999,6 +1075,62 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Ticket étiqueté');
         self::assertSelectorTextNotContains('body', 'Ticket sans étiquette');
+    }
+
+    public function testUnknownTagFilterReturnsNoTicket(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Ticket visible sans étiquette');
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['tag' => '999999']);
+
+        self::assertResponseIsSuccessful();
+        // Une étiquette inconnue ne doit pas élargir la liste à tout : elle
+        // renvoie zéro ticket, avec une pastille qui explique pourquoi.
+        self::assertSelectorTextContains('body', 'Aucun ticket ne correspond aux filtres');
+        self::assertSelectorTextNotContains('body', 'Ticket visible sans étiquette');
+        self::assertSelectorTextContains('[data-filter-chips]', 'Étiquette inconnue');
+    }
+
+    public function testPartiallyUnknownTagFilterReturnsNoTicket(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $tagged = $this->createTicket($user, 'Ticket étiqueté');
+        $tagged->addTag($bug);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['tag' => $bug->getId() . ',999999']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Aucun ticket ne correspond aux filtres');
+        self::assertSelectorTextNotContains('body', 'Ticket étiqueté');
+
+        // Retirer la pastille « Étiquette inconnue » conserve l'étiquette
+        // connue du filtre, au lieu de tout effacer.
+        $hrefs = $this->client->getCrawler()
+            ->filter('[data-filter-chips] a[href]')
+            ->each(static fn ($link): ?string => $link->attr('href'));
+        self::assertContains('/?tag=' . $bug->getId(), $hrefs);
+    }
+
+    public function testActiveStatusFilterExcludesDoneTickets(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Ticket ouvert');
+        $this->createTicket($user, 'Ticket en cours', null, TicketStatus::InProgress);
+        $this->createTicket($user, 'Ticket terminé', null, TicketStatus::Done);
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['status' => 'active']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Ticket ouvert');
+        self::assertSelectorTextContains('body', 'Ticket en cours');
+        self::assertSelectorTextNotContains('body', 'Ticket terminé');
+        self::assertSelectorTextContains('[data-filter-chips]', 'Non terminés');
     }
 
     public function testTagFilterIsDisplayedAndRemovable(): void

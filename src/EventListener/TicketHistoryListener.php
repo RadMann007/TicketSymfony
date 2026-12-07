@@ -110,7 +110,7 @@ final readonly class TicketHistoryListener
             }
         }
 
-        foreach ($uow->getScheduledCollectionUpdates() as $collection) {
+        foreach ([...$uow->getScheduledCollectionUpdates(), ...$uow->getScheduledCollectionDeletions()] as $collection) {
             $ticket = $collection->getOwner();
 
             if (!$ticket instanceof Ticket || 'tags' !== $collection->getMapping()['fieldName']) {
@@ -123,20 +123,19 @@ final readonly class TicketHistoryListener
                 continue;
             }
 
-            $added = $this->tagNames($collection->getInsertDiff());
-            $removed = $this->tagNames($collection->getDeleteDiff());
+            // `getSnapshot()` est l'état de la collection avant les changements
+            // pour add/remove. En revanche clear() prend un snapshot vide juste
+            // après avoir planifié la suppression : pour ce cas on relit l'état
+            // encore présent en base (les DELETE n'ont pas encore eu lieu).
+            $isDeletion = in_array($collection, $uow->getScheduledCollectionDeletions(), true);
+            $before = $isDeletion
+                ? $this->databaseTagNames($em, $ticket)
+                : $this->tagNames($collection->getSnapshot());
+            $after = $this->tagNames($collection->toArray());
 
-            if ([] === $added && [] === $removed) {
+            if ($before === $after) {
                 continue;
             }
-
-            $after = $this->tagNames($collection->toArray());
-            $before = array_values(array_diff($after, $added));
-            // `after - added` ne suffit pas quand une étiquette est retirée et
-            // une autre ajoutée dans le même flush : il faut réintégrer les
-            // retirées pour reconstituer l'état d'avant.
-            $before = array_merge($before, $removed);
-            sort($before);
 
             $this->record(
                 $em,
@@ -151,6 +150,12 @@ final readonly class TicketHistoryListener
         }
 
         foreach ($deletions as $entity) {
+            if ($entity instanceof Tag) {
+                $this->recordTagDeletion($em, $uow, $entity, $actor, $deletions);
+
+                continue;
+            }
+
             if (!$entity instanceof Attachment) {
                 continue;
             }
@@ -162,6 +167,75 @@ final readonly class TicketHistoryListener
 
             $this->record($em, $uow, $ticket, $actor, TicketEvent::TYPE_ATTACHMENT_REMOVED, 'attachment', $entity->getOriginalName(), null);
         }
+    }
+
+    /**
+     * Trace la disparition d'une étiquette du vocabulaire sur chaque ticket.
+     *
+     * La suppression du Tag ne modifie aucune collection côté Doctrine : c'est
+     * la cascade SQL qui vide `ticket_tag`. Au moment du onFlush les lignes
+     * existent encore, ce qui permet de retrouver les tickets concernés.
+     *
+     * @param list<object> $deletions entités supprimées dans le même flush
+     */
+    private function recordTagDeletion(
+        EntityManagerInterface $em,
+        UnitOfWork $uow,
+        Tag $tag,
+        ?UserInterface $actor,
+        array $deletions,
+    ): void {
+        $tickets = $em->createQuery(
+            'SELECT t, tg FROM '.Ticket::class.' t JOIN t.tags tg WHERE tg = :tag',
+        )
+            ->setParameter('tag', $tag)
+            ->getResult();
+
+        foreach ($tickets as $ticket) {
+            if (!$ticket instanceof Ticket || in_array($ticket, $deletions, true)) {
+                continue;
+            }
+
+            $before = $this->tagNames($ticket->getTags()->toArray());
+            $after = array_values(array_diff($before, [(string) $tag->getName()]));
+
+            if ($before === $after) {
+                continue;
+            }
+
+            $this->record(
+                $em,
+                $uow,
+                $ticket,
+                $actor,
+                TicketEvent::TYPE_TAGS_CHANGED,
+                'tags',
+                $this->formatTagList($before),
+                $this->formatTagList($after),
+            );
+        }
+    }
+
+    /**
+     * Noms des étiquettes encore présentes en base pour ce ticket.
+     *
+     * Utilisé pour les collection deletions (`clear()`) : Doctrine a déjà
+     * remplacé le snapshot par l'état vide, mais les lignes `ticket_tag` ne
+     * sont pas encore supprimées au moment du onFlush.
+     *
+     * @return list<string>
+     */
+    private function databaseTagNames(EntityManagerInterface $em, Ticket $ticket): array
+    {
+        $names = $em->createQuery(
+            'SELECT tg.name FROM '.Ticket::class.' t JOIN t.tags tg WHERE t = :ticket',
+        )
+            ->setParameter('ticket', $ticket)
+            ->getSingleColumnResult();
+
+        sort($names);
+
+        return array_values($names);
     }
 
     private function record(

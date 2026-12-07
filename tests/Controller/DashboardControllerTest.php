@@ -162,14 +162,22 @@ final class DashboardControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/dashboard');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('#analytics', 'Tickets en cours par étiquette');
+        self::assertSelectorTextContains('#analytics', 'Top 5 des étiquettes');
         self::assertSelectorTextContains('#analytics', 'Bug');
 
         // L'étiquette renvoie vers la liste filtrée : la répartition sert de
-        // point d'entrée, pas seulement d'indicateur.
+        // point d'entrée, pas seulement d'indicateur. Le compteur ne portant
+        // que sur les tickets non terminés, le lien doit poser le même filtre.
         $hrefs = $crawler->filter('#analytics a[href*="tag="]')
             ->each(static fn ($link): ?string => $link->attr('href'));
-        self::assertContains('/?tag=' . $tag->getId(), $hrefs);
+        $filteredUrl = '/?tag=' . $tag->getId() . '&status=active';
+        self::assertContains($filteredUrl, $hrefs);
+
+        // Suivre le lien doit donc lister le ticket ouvert et pas le terminé.
+        $this->client->request('GET', $filteredUrl);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Ticket ouvert étiqueté');
+        self::assertSelectorTextNotContains('body', 'Ticket terminé étiqueté');
     }
 
     public function testDashboardShowsResolutionAnalytics(): void

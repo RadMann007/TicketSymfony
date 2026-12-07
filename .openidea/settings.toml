@@ -1,0 +1,26 @@
+[languageServers.devsense-php-ls]
+enabled = false
+
+[languageServers.intelephense]
+enabled = true
+
+[languageServers.phoxite]
+enabled = false
+
+[languageServers.phpactor]
+enabled = false
+
+[languageServers.phpantom]
+enabled = false
+
+[languageServers.eslint]
+enabled = true
+
+[languageServers.oxlint]
+enabled = true
+
+[languageServers.vtsls]
+enabled = true
+
+[languageServers.vue-language-server]
+enabled = true

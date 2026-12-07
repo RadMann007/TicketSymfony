@@ -35,9 +35,11 @@ existantes sur un ticket, sans pouvoir en créer.
 La liste et le Kanban se filtrent par une ou plusieurs étiquettes
 (`?tag=<id>` ou `?tag=<id1>,<id2>`) : un ticket doit alors porter toutes les
 étiquettes cochées. L'export CSV ajoute une colonne « Étiquettes », le tableau
-de bord répartit les tickets en cours par étiquette, et l'historique du ticket
-enregistre chaque ajout ou retrait. Supprimer une étiquette la retire des
-tickets qui la portaient, sans supprimer les tickets.
+de bord répartit les tickets non terminés par étiquette. L'historique du ticket
+enregistre les ajouts et retraits d'étiquettes, y compris lorsqu'un
+administrateur supprime une étiquette du vocabulaire : un événement « Étiquettes
+modifiées » est alors créé pour chaque ticket concerné. La cascade SQL
+(`ticket_tag`) retire l'étiquette des tickets sans jamais supprimer les tickets.
 
 ## Tests
 

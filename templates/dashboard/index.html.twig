@@ -278,19 +278,16 @@
                     {% endif %}
                 </div>
 
-                {# Répartition des tickets en cours par étiquette #}
+                {# Top 5 des étiquettes portées par les tickets non terminés #}
                 <div class="rounded-xl border bg-card p-5 shadow-sm">
-                    <div class="flex items-center justify-between gap-2">
-                        <p class="text-xs font-medium text-muted-foreground">Tickets en cours par étiquette</p>
-                        <span class="text-xs font-semibold tabular-nums text-muted-foreground">{{ analytics.openTotal }}</span>
-                    </div>
+                    <p class="text-xs font-medium text-muted-foreground">Top 5 des étiquettes</p>
 
                     {% if analytics.openByTag is not empty %}
                         <div class="mt-4 space-y-3">
                             {% for item in analytics.openByTag %}
                                 <div>
                                     <div class="flex items-center justify-between gap-2">
-                                        <a href="{{ path('ticket.index', {tag: item.id}) }}"
+                                        <a href="{{ path('ticket.index', {tag: item.id, status: 'active'}) }}"
                                            class="min-w-0 truncate rounded-full px-2 py-0.5 text-xs font-medium {{ item.color.badgeClass }} hover:underline">
                                             {{ item.name }}
                                         </a>
@@ -303,10 +300,10 @@
                             {% endfor %}
                         </div>
                         <p class="mt-3 text-[11px] text-muted-foreground">
-                            Part des tickets en cours · un ticket peut porter plusieurs étiquettes.
+                            Part des tickets non terminés · un ticket peut porter plusieurs étiquettes.
                         </p>
                     {% else %}
-                        <p class="mt-4 text-xs text-muted-foreground">Aucune étiquette sur les tickets en cours.</p>
+                        <p class="mt-4 text-xs text-muted-foreground">Aucune étiquette sur les tickets non terminés.</p>
                     {% endif %}
                 </div>
             </div>

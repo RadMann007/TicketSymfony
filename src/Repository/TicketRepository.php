@@ -65,9 +65,15 @@ class TicketRepository extends ServiceEntityRepository
         ?DateTimeImmutable $createdFrom = null,
         ?DateTimeImmutable $createdTo = null,
         array $tags = [],
+        bool $activeOnly = false,
         bool $seeAll = false,
     ): array {
-        $qb = $this->createQueryBuilder('t');
+        $qb = $this->createQueryBuilder('t')
+            // Les étiquettes sont affichées avec chaque ticket (liste, Kanban,
+            // export, API). Sans ce fetch join, Doctrine les charge paresseusement
+            // ticket par ticket : une requête SQL par ticket (N+1).
+            ->leftJoin('t.tags', 'tg')
+            ->addSelect('tg');
 
         $this->applyVisibility($qb, $user, $seeAll);
         $this->applySearch($qb, $q);
@@ -83,6 +89,14 @@ class TicketRepository extends ServiceEntityRepository
                 ->andWhere('t.dueDate < :today')
                 ->setParameter('done', TicketStatus::Done)
                 ->setParameter('today', new DateTimeImmutable('today'));
+        }
+
+        if ($activeOnly) {
+            // « Non terminés » n'est pas un statut mais une union ouvert + en
+            // cours : le tableau de bord s'en sert pour rester cohérent avec
+            // ses compteurs, qui excluent les tickets terminés.
+            $qb->andWhere('t.status != :activeDone')
+                ->setParameter('activeDone', TicketStatus::Done);
         }
 
         if (null !== $status) {
