@@ -59,17 +59,5 @@ jobs:
           php bin/console doctrine:database:create --if-not-exists --env=test
           php bin/console doctrine:migrations:migrate --no-interaction --env=test
 
-      - name: Build Tailwind CSS
-        run: php bin/console tailwind:build --env=test
-
-      - name: PHP CS Fixer
-        run: php vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no
-
-      - name: Rector
-        run: php vendor/bin/rector process --dry-run
-
-      - name: PHPStan
-        run: php vendor/bin/phpstan analyse --no-progress
-
-      - name: PHPUnit
-        run: php bin/phpunit
+      - name: Quality checks and tests
+        run: composer ci

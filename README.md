@@ -89,6 +89,6 @@ php bin/console tailwind:build --env=test
 php bin/phpunit
 ```
 
-La CI GitHub Actions (`.github/workflows/ci.yaml`) rejoue ces contrôles sur
+La CI GitHub Actions (`.github/workflows/ci.yaml`) rejoue `composer ci` sur
 chaque pull request, avec une matrice `UTC` / `Europe/Paris` pour vérifier que
 le code ne dépend pas du fuseau horaire du serveur.
