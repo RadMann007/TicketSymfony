@@ -29,7 +29,7 @@ final readonly class TicketHistoryListener
     /**
      * Champs Doctrine suivis => [type d'événement, libellé du champ].
      */
-    private const TRACKED_FIELDS = [
+    private const array TRACKED_FIELDS = [
         'name' => [TicketEvent::TYPE_UPDATED, 'name'],
         'comment' => [TicketEvent::TYPE_UPDATED, 'comment'],
         'priority' => [TicketEvent::TYPE_PRIORITY_CHANGED, 'priority'],
@@ -46,10 +46,6 @@ final readonly class TicketHistoryListener
     public function onFlush(OnFlushEventArgs $args): void
     {
         $em = $args->getObjectManager();
-
-        if (!$em instanceof EntityManagerInterface) {
-            return;
-        }
 
         $uow = $em->getUnitOfWork();
         $deletions = $uow->getScheduledEntityDeletions();
@@ -88,11 +84,12 @@ final readonly class TicketHistoryListener
                 continue;
             }
 
-            foreach ($uow->getEntityChangeSet($entity) as $field => [$oldValue, $newValue]) {
-                if (!isset(self::TRACKED_FIELDS[$field])) {
+            foreach ($uow->getEntityChangeSet($entity) as $field => $change) {
+                if (!isset(self::TRACKED_FIELDS[$field]) || !\is_array($change)) {
                     continue;
                 }
 
+                [$oldValue, $newValue] = $change;
                 [$type, $label] = self::TRACKED_FIELDS[$field];
 
                 $this->record(

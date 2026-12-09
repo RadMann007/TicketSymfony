@@ -3,7 +3,6 @@
 namespace App\Tests\Scheduler;
 
 use App\Schedule;
-use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\Scheduler\Generator\MessageContext;
@@ -26,7 +25,7 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(CronExpressionTrigger::class, $trigger);
         self::assertSame('0 8 * * *', (string) $trigger);
 
-        $context = new MessageContext('default', 'test', $trigger, new DateTimeImmutable());
+        $context = new MessageContext('default', 'test', $trigger, new \DateTimeImmutable());
 
         $messages = [];
         foreach ($recurring->getMessages($context) as $message) {

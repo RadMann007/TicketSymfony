@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: PHP ${{ matrix.php }} - ${{ matrix.timezone }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4']
+        timezone: ['UTC', 'Europe/Paris']
+
+    env:
+      TZ: ${{ matrix.timezone }}
+      DATABASE_URL: 'mysql://root:root@127.0.0.1:3306/ticket?serverVersion=8.4&charset=utf8mb4'
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ticket_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: ctype, iconv, intl, mbstring, pdo_mysql, xml
+          coverage: none
+          ini-values: date.timezone=${{ matrix.timezone }}
+
+      - name: Show PHP timezone
+        run: |
+          php -r "echo 'Timezone: ', date_default_timezone_get(), PHP_EOL;"
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare test database
+        run: |
+          php bin/console doctrine:database:create --if-not-exists --env=test
+          php bin/console doctrine:migrations:migrate --no-interaction --env=test
+
+      - name: Build Tailwind CSS
+        run: php bin/console tailwind:build --env=test
+
+      - name: PHP CS Fixer
+        run: php vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no
+
+      - name: Rector
+        run: php vendor/bin/rector process --dry-run
+
+      - name: PHPStan
+        run: php vendor/bin/phpstan analyse --no-progress
+
+      - name: PHPUnit
+        run: php bin/phpunit

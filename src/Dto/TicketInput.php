@@ -4,7 +4,6 @@ namespace App\Dto;
 
 use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
-use DateTimeImmutable;
 use Symfony\Component\Serializer\Attribute\Context;
 use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -40,7 +39,7 @@ final class TicketInput
     public ?bool $isDone = null;
 
     #[Context([DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
-    public ?DateTimeImmutable $dueDate = null;
+    public ?\DateTimeImmutable $dueDate = null;
 
     #[Assert\Positive(groups: ['create', 'update'], message: 'L\'identifiant de l\'assigné doit être positif.')]
     public ?int $assignedToId = null;

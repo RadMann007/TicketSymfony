@@ -2,8 +2,8 @@
 
 namespace App\Form;
 
-use App\Entity\Ticket;
 use App\Entity\Tag;
+use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
@@ -26,7 +26,7 @@ class TicketType extends AbstractType
         $builder
             ->add('name', TextType::class, [
                 'label' => 'Nom du ticket',
-                'attr' => ['placeholder' => 'Ordi en panne...']
+                'attr' => ['placeholder' => 'Ordi en panne...'],
             ])
             ->add('status', EnumType::class, [
                 'class' => TicketStatus::class,
@@ -46,7 +46,7 @@ class TicketType extends AbstractType
                 'help' => 'Laisser vide si aucune échéance.',
             ])
             ->add('comment', TextareaType::class, [
-                'label' => 'Commentaire'
+                'label' => 'Commentaire',
             ])
             ->add('tags', EntityType::class, [
                 'class' => Tag::class,
@@ -76,7 +76,7 @@ class TicketType extends AbstractType
         }
 
         $builder->add('save', SubmitType::class, [
-            'label' => 'Créer le ticket'
+            'label' => 'Créer le ticket',
         ]);
     }
 

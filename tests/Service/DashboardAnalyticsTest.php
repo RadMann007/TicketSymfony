@@ -7,7 +7,6 @@ use App\Entity\User;
 use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
 use App\Service\DashboardAnalytics;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
@@ -36,15 +35,15 @@ final class DashboardAnalyticsTest extends KernelTestCase
         $user = $this->createUser('alice@test.com');
 
         // Résolu en 2 jours, dans les délais.
-        $this->createTicket($user, 'Résolu dans les délais', new DateTimeImmutable('2026-10-06 09:00'), new DateTimeImmutable('2026-10-08 09:00'), new DateTimeImmutable('2026-10-08'));
+        $this->createTicket($user, 'Résolu dans les délais', new \DateTimeImmutable('2026-10-06 09:00'), new \DateTimeImmutable('2026-10-08 09:00'), new \DateTimeImmutable('2026-10-08'));
         // Résolu en 1 jour, en retard d'un jour.
-        $this->createTicket($user, 'Résolu en retard', new DateTimeImmutable('2026-11-24 09:00'), new DateTimeImmutable('2026-11-25 09:00'), new DateTimeImmutable('2026-11-24'));
+        $this->createTicket($user, 'Résolu en retard', new \DateTimeImmutable('2026-11-24 09:00'), new \DateTimeImmutable('2026-11-25 09:00'), new \DateTimeImmutable('2026-11-24'));
         // Hors des 8 semaines affichées, mais compté dans le délai moyen.
-        $this->createTicket($user, 'Ancien ticket', new DateTimeImmutable('2026-08-01 09:00'), new DateTimeImmutable('2026-08-02 09:00'), new DateTimeImmutable('2026-08-01'));
+        $this->createTicket($user, 'Ancien ticket', new \DateTimeImmutable('2026-08-01 09:00'), new \DateTimeImmutable('2026-08-02 09:00'), new \DateTimeImmutable('2026-08-01'));
 
-        $this->createTicket($user, 'Ouvert haute', new DateTimeImmutable('2026-11-20 09:00'), priority: TicketPriority::High);
-        $this->createTicket($user, 'Ouvert normale', new DateTimeImmutable('2026-11-20 09:00'));
-        $this->createTicket($user, 'Ouvert basse', new DateTimeImmutable('2026-11-20 09:00'), priority: TicketPriority::Low);
+        $this->createTicket($user, 'Ouvert haute', new \DateTimeImmutable('2026-11-20 09:00'), priority: TicketPriority::High);
+        $this->createTicket($user, 'Ouvert normale', new \DateTimeImmutable('2026-11-20 09:00'));
+        $this->createTicket($user, 'Ouvert basse', new \DateTimeImmutable('2026-11-20 09:00'), priority: TicketPriority::Low);
 
         $stats = $this->analytics->summarize($user, false);
 
@@ -85,7 +84,7 @@ final class DashboardAnalyticsTest extends KernelTestCase
         $user = $this->createUser('alice@test.com');
 
         // Cas des tickets terminés avant l'historique : date de clôture inconnue.
-        $ticket = $this->createTicket($user, 'Ancien ticket terminé', new DateTimeImmutable('2026-10-01 09:00'));
+        $ticket = $this->createTicket($user, 'Ancien ticket terminé', new \DateTimeImmutable('2026-10-01 09:00'));
         $ticket->setStatus(TicketStatus::Done);
         $ticket->setCompletedAt(null);
         $this->entityManager->flush();
@@ -103,8 +102,8 @@ final class DashboardAnalyticsTest extends KernelTestCase
         $user = $this->createUser('alice@test.com');
         $other = $this->createUser('bob@test.com');
 
-        $this->createTicket($user, 'Le mien', new DateTimeImmutable('2026-11-20 09:00'), new DateTimeImmutable('2026-11-22 09:00'));
-        $this->createTicket($other, 'Celui de Bob', new DateTimeImmutable('2026-11-10 09:00'), new DateTimeImmutable('2026-11-20 09:00'));
+        $this->createTicket($user, 'Le mien', new \DateTimeImmutable('2026-11-20 09:00'), new \DateTimeImmutable('2026-11-22 09:00'));
+        $this->createTicket($other, 'Celui de Bob', new \DateTimeImmutable('2026-11-10 09:00'), new \DateTimeImmutable('2026-11-20 09:00'));
 
         $personal = $this->analytics->summarize($user, false);
         self::assertSame(2.0, $personal['averageResolutionDays']);
@@ -124,8 +123,8 @@ final class DashboardAnalyticsTest extends KernelTestCase
         $this->createTicket(
             $owner,
             'Assigné à Alice',
-            new DateTimeImmutable('2026-11-20 09:00'),
-            new DateTimeImmutable('2026-11-21 09:00'),
+            new \DateTimeImmutable('2026-11-20 09:00'),
+            new \DateTimeImmutable('2026-11-21 09:00'),
             assignedTo: $user,
         );
 
@@ -169,9 +168,9 @@ final class DashboardAnalyticsTest extends KernelTestCase
     private function createTicket(
         User $owner,
         string $name,
-        DateTimeImmutable $createdAt,
-        ?DateTimeImmutable $completedAt = null,
-        ?DateTimeImmutable $dueDate = null,
+        \DateTimeImmutable $createdAt,
+        ?\DateTimeImmutable $completedAt = null,
+        ?\DateTimeImmutable $dueDate = null,
         TicketPriority $priority = TicketPriority::Normal,
         ?User $assignedTo = null,
     ): Ticket {

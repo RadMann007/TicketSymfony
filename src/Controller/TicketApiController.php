@@ -9,7 +9,6 @@ use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
 use App\Repository\TicketRepository;
 use App\Security\Voter\TicketVoter;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -23,7 +22,7 @@ use Symfony\Component\Serializer\SerializerInterface;
 
 final class TicketApiController extends AbstractController
 {
-    private const SERIALIZATION_GROUPS = ['groups' => 'getTickets'];
+    private const array SERIALIZATION_GROUPS = ['groups' => 'getTickets'];
 
     #[Route('/api/tickets', name: 'allticketsApi', methods: ['GET'])]
     public function getAllTicket(TicketRepository $ticketRepository, SerializerInterface $serializer): JsonResponse
@@ -69,7 +68,7 @@ final class TicketApiController extends AbstractController
         $ticket->setName((string) $input->name);
         $ticket->setComment($input->comment);
         $ticket->setStatus(TicketStatus::Open);
-        $ticket->setCreatedAt(new DateTimeImmutable());
+        $ticket->setCreatedAt(new \DateTimeImmutable());
         $ticket->setOwner($user);
 
         $this->applyCreateFields($input, $ticket, $em);

@@ -5,7 +5,7 @@ namespace App\Command;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Repository\TicketRepository;
-use DateTimeImmutable;
+use App\Service\DeadlineCalendar;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -85,7 +85,7 @@ final class RemindDeadlinesCommand extends Command
                         '#%d %s (%s)',
                         (int) $ticket->getId(),
                         (string) $ticket->getName(),
-                        $this->deadlineLabel((int) $today->diff($ticket->getDueDate())->format('%r%a')),
+                        $this->deadlineLabel(DeadlineCalendar::daysUntil($today, $ticket->getDueDate())),
                     ),
                     $recipientTickets,
                 )),
@@ -126,11 +126,11 @@ final class RemindDeadlinesCommand extends Command
     /**
      * @param list<Ticket> $tickets
      */
-    private function createEmail(string $email, array $tickets, DateTimeImmutable $today): TemplatedEmail
+    private function createEmail(string $email, array $tickets, \DateTimeImmutable $today): TemplatedEmail
     {
         $entries = array_map(
             function (Ticket $ticket) use ($today): array {
-                $daysUntilDue = (int) $today->diff($ticket->getDueDate())->format('%r%a');
+                $daysUntilDue = DeadlineCalendar::daysUntil($today, $ticket->getDueDate());
 
                 return [
                     'ticket' => $ticket,
@@ -141,7 +141,7 @@ final class RemindDeadlinesCommand extends Command
             $tickets,
         );
 
-        return (new TemplatedEmail())
+        return new TemplatedEmail()
             ->from(new Address($this->from, 'Suivi des tickets'))
             ->to(new Address($email))
             ->subject($this->subject($entries))

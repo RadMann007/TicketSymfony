@@ -84,7 +84,7 @@ final class TagController extends AbstractController
     #[Route('/{id}/delete', name: 'delete', methods: ['POST'])]
     public function delete(Tag $tag, Request $req, EntityManagerInterface $em): Response
     {
-        if ($this->isCsrfTokenValid('delete_tag' . $tag->getId(), $req->request->get('_token'))) {
+        if ($this->isCsrfTokenValid('delete_tag'.$tag->getId(), $req->request->get('_token'))) {
             $name = $tag->getName();
             $em->remove($tag);
             $em->flush();

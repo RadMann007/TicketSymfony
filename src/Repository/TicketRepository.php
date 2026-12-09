@@ -7,7 +7,7 @@ use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
-use DateTimeImmutable;
+use App\Service\DeadlineCalendar;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -60,8 +60,8 @@ class TicketRepository extends ServiceEntityRepository
         ?User $assignee = null,
         bool $unassignedOnly = false,
         ?User $owner = null,
-        ?DateTimeImmutable $createdFrom = null,
-        ?DateTimeImmutable $createdTo = null,
+        ?\DateTimeImmutable $createdFrom = null,
+        ?\DateTimeImmutable $createdTo = null,
         ?Tag $tag = null,
         bool $seeAll = false,
     ): array {
@@ -80,7 +80,7 @@ class TicketRepository extends ServiceEntityRepository
                 ->andWhere('t.dueDate IS NOT NULL')
                 ->andWhere('t.dueDate < :today')
                 ->setParameter('done', TicketStatus::Done)
-                ->setParameter('today', new DateTimeImmutable('today'));
+                ->setParameter('today', new \DateTimeImmutable('today'));
         }
 
         if (null !== $status) {
@@ -123,9 +123,9 @@ class TicketRepository extends ServiceEntityRepository
 
     private function applySearch(QueryBuilder $qb, ?string $q): void
     {
-        if ($q !== null && trim($q) !== '') {
+        if (null !== $q && '' !== trim($q)) {
             $qb->andWhere('(t.name LIKE :q OR t.comment LIKE :q)')
-                ->setParameter('q', '%' . $q . '%');
+                ->setParameter('q', '%'.$q.'%');
         }
     }
 
@@ -226,7 +226,7 @@ class TicketRepository extends ServiceEntityRepository
             ->andWhere('t.dueDate < :today')
             ->setParameter('user', $user)
             ->setParameter('done', TicketStatus::Done)
-            ->setParameter('today', new DateTimeImmutable('today'))
+            ->setParameter('today', new \DateTimeImmutable('today'))
             ->getQuery()
             ->getSingleScalarResult();
     }
@@ -246,7 +246,7 @@ class TicketRepository extends ServiceEntityRepository
      *
      * @return list<Ticket>
      */
-    public function findDeadlineReminders(DateTimeImmutable $today): array
+    public function findDeadlineReminders(\DateTimeImmutable $today): array
     {
         $tickets = $this->createQueryBuilder('t')
             ->addSelect('o', 'a')
@@ -272,13 +272,13 @@ class TicketRepository extends ServiceEntityRepository
      * Vrai si l'échéance tombe un jour de rappel : demain, hier, ou un
      * multiple de sept jours de retard.
      */
-    private static function isReminderDay(DateTimeImmutable $today, ?DateTimeImmutable $dueDate): bool
+    private static function isReminderDay(\DateTimeImmutable $today, ?\DateTimeImmutable $dueDate): bool
     {
         if (null === $dueDate) {
             return false;
         }
 
-        $daysUntilDue = (int) $today->diff($dueDate)->format('%r%a');
+        $daysUntilDue = DeadlineCalendar::daysUntil($today, $dueDate);
 
         // Rappel de la veille.
         if (1 === $daysUntilDue) {
@@ -299,7 +299,7 @@ class TicketRepository extends ServiceEntityRepository
      * l'application cible MySQL 8 et les agrégats d'intervalle ne sont pas
      * exprimables en DQL portable.
      *
-     * @param list<DateTimeImmutable> $weekStarts débuts des semaines affichées, du plus ancien au plus récent
+     * @param list<\DateTimeImmutable> $weekStarts débuts des semaines affichées, du plus ancien au plus récent
      *
      * @return array{
      *     resolvedCount: int,
@@ -320,7 +320,7 @@ class TicketRepository extends ServiceEntityRepository
         $resolvedSelects = [];
         $params = [];
 
-        foreach (array_values($weekStarts) as $index => $start) {
+        foreach ($weekStarts as $index => $start) {
             $end = $start->modify('+1 week');
 
             $createdSelects[] = sprintf(
@@ -377,7 +377,7 @@ class TicketRepository extends ServiceEntityRepository
         $createdPerWeek = [];
         $resolvedPerWeek = [];
 
-        foreach (array_keys(array_values($weekStarts)) as $index) {
+        foreach (array_keys($weekStarts) as $index) {
             $createdPerWeek[] = (int) ($row['created'.$index] ?? 0);
             $resolvedPerWeek[] = (int) ($row['resolved'.$index] ?? 0);
         }
@@ -463,28 +463,28 @@ class TicketRepository extends ServiceEntityRepository
         return $result;
     }
 
-//    /**
-//     * @return Ticket[] Returns an array of Ticket objects
-//     */
-//    public function findByExampleField($value): array
-//    {
-//        return $this->createQueryBuilder('t')
-//            ->andWhere('t.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->orderBy('t.id', 'ASC')
-//            ->setMaxResults(10)
-//            ->getQuery()
-//            ->getResult()
-//        ;
-//    }
+    //    /**
+    //     * @return Ticket[] Returns an array of Ticket objects
+    //     */
+    //    public function findByExampleField($value): array
+    //    {
+    //        return $this->createQueryBuilder('t')
+    //            ->andWhere('t.exampleField = :val')
+    //            ->setParameter('val', $value)
+    //            ->orderBy('t.id', 'ASC')
+    //            ->setMaxResults(10)
+    //            ->getQuery()
+    //            ->getResult()
+    //        ;
+    //    }
 
-//    public function findOneBySomeField($value): ?Ticket
-//    {
-//        return $this->createQueryBuilder('t')
-//            ->andWhere('t.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->getQuery()
-//            ->getOneOrNullResult()
-//        ;
-//    }
+    //    public function findOneBySomeField($value): ?Ticket
+    //    {
+    //        return $this->createQueryBuilder('t')
+    //            ->andWhere('t.exampleField = :val')
+    //            ->setParameter('val', $value)
+    //            ->getQuery()
+    //            ->getOneOrNullResult()
+    //        ;
+    //    }
 }

@@ -37,11 +37,9 @@ final class ProfileController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             $existingUser = $userRepository->findOneBy(['email' => $data->email]);
 
-            if ($existingUser !== null && $existingUser->getId() !== $user->getId()) {
+            if (null !== $existingUser && $existingUser->getId() !== $user->getId()) {
                 $form->get('email')->addError(new FormError('Cet email est déjà utilisé par un autre compte.'));
-            }
-
-            if ($form->isValid()) {
+            } else {
                 // Recopie sur l'entité seulement maintenant : la session reste saine en cas d'erreur.
                 $user->setEmail($data->email);
 

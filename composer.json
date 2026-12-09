@@ -92,6 +92,13 @@
             "assets:install %PUBLIC_DIR%": "symfony-cmd",
             "importmap:install": "symfony-cmd"
         },
+        "ci": [
+            "@php vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no",
+            "@php vendor/bin/rector process --dry-run",
+            "@php vendor/bin/phpstan analyse --no-progress",
+            "@php bin/console tailwind:build --env=test",
+            "@php bin/phpunit"
+        ],
         "post-install-cmd": [
             "@auto-scripts"
         ],
@@ -110,7 +117,12 @@
     },
     "require-dev": {
         "doctrine/doctrine-fixtures-bundle": "^4.3",
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan-doctrine": "^2.1",
+        "phpstan/phpstan-symfony": "^2.1",
         "phpunit/phpunit": "^13.4",
+        "rector/rector": "^2.9",
         "symfony/browser-kit": "8.1.*",
         "symfony/css-selector": "8.1.*",
         "symfony/debug-bundle": "8.1.*",

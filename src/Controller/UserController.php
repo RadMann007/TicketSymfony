@@ -29,7 +29,7 @@ final class UserController extends AbstractController
     {
         $this->denyAccessUnlessGranted('USER_DELETE', $user);
 
-        if ($this->isCsrfTokenValid('delete_user' . $user->getId(), $req->request->get('_token'))) {
+        if ($this->isCsrfTokenValid('delete_user'.$user->getId(), $req->request->get('_token'))) {
             if ($user->getTickets()->count() > 0) {
                 $this->addFlash('error', 'Impossible de supprimer un utilisateur qui possède des tickets. Supprimez-les ou réaffectez-les d\'abord.');
             } else {
@@ -68,7 +68,7 @@ final class UserController extends AbstractController
                 $error = 'Impossible de retirer le dernier administrateur de l\'application.';
             }
 
-            if ($error !== null) {
+            if (null !== $error) {
                 $this->addFlash('error', $error);
 
                 // Réaffiche le formulaire avec le rôle encore coché.

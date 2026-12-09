@@ -18,36 +18,36 @@ class Ticket
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(["getTickets"])]
+    #[Groups(['getTickets'])]
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    #[Groups(["getTickets"])]
-    #[Assert\NotBlank(message:'Le titre est obligatoire')]
-    #[Assert\Length(min:1, max: 255, minMessage: "Le titre doit au moins {{limit}} caracteres", maxMessage: "Le titre doit au max {{limit}} caracteres")]
+    #[Groups(['getTickets'])]
+    #[Assert\NotBlank(message: 'Le titre est obligatoire')]
+    #[Assert\Length(min: 1, max: 255, minMessage: 'Le titre doit au moins {{limit}} caracteres', maxMessage: 'Le titre doit au max {{limit}} caracteres')]
     private ?string $name = null;
 
     #[ORM\Column(length: 20, enumType: TicketStatus::class, options: ['default' => 'open'])]
-    #[Groups(["getTickets"])]
+    #[Groups(['getTickets'])]
     private TicketStatus $status = TicketStatus::Open;
 
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
 
     #[ORM\Column(nullable: true)]
-    #[Groups(["getTickets"])]
+    #[Groups(['getTickets'])]
     private ?\DateTimeImmutable $completedAt = null;
 
     #[ORM\Column(length: 10, enumType: TicketPriority::class, options: ['default' => 'normal'])]
-    #[Groups(["getTickets"])]
+    #[Groups(['getTickets'])]
     private TicketPriority $priority = TicketPriority::Normal;
 
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
-    #[Groups(["getTickets"])]
+    #[Groups(['getTickets'])]
     private ?\DateTimeImmutable $dueDate = null;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
-    #[Groups(["getTickets"])]
+    #[Groups(['getTickets'])]
     private ?string $comment = null;
 
     #[ORM\ManyToOne(inversedBy: 'tickets')]
@@ -85,7 +85,7 @@ class Ticket
     #[ORM\ManyToMany(targetEntity: Tag::class, inversedBy: 'tickets')]
     #[ORM\JoinTable(name: 'ticket_tag')]
     #[ORM\OrderBy(['name' => 'ASC'])]
-    #[Groups(["getTickets"])]
+    #[Groups(['getTickets'])]
     private Collection $tags;
 
     public function __construct()

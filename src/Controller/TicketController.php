@@ -16,7 +16,6 @@ use App\Repository\TagRepository;
 use App\Repository\TicketRepository;
 use App\Repository\UserRepository;
 use App\Service\AttachmentStorage;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Knp\Component\Pager\PaginatorInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -36,7 +35,7 @@ final class TicketController extends AbstractController
 
         $pagination = $paginator->paginate(
             $ticketRepository->findVisibleTo(
-                $this->getUser(),
+                $this->currentUser(),
                 $filters['q'],
                 $filters['priority'],
                 $filters['overdue'],
@@ -86,9 +85,9 @@ final class TicketController extends AbstractController
     public function createTicket(EntityManagerInterface $em, Request $req): Response
     {
         $ticket = new Ticket();
-        $ticket->setCreatedAt(new DateTimeImmutable());
+        $ticket->setCreatedAt(new \DateTimeImmutable());
         $ticket->setStatus(TicketStatus::Open);
-        $ticket->setOwner($this->getUser());
+        $ticket->setOwner($this->currentUser());
 
         $form = $this->createForm(TicketType::class, $ticket, [
             'allow_assignment' => $this->isGranted('ROLE_ADMIN'),
@@ -258,7 +257,7 @@ final class TicketController extends AbstractController
         }
         $this->denyAccessUnlessGranted('TICKET_EDIT', $ticket);
 
-        if ($this->isCsrfTokenValid('attachment_delete' . $attachment->getId(), $req->request->get('_token'))) {
+        if ($this->isCsrfTokenValid('attachment_delete'.$attachment->getId(), $req->request->get('_token'))) {
             $em->remove($attachment);
             $em->flush();
 
@@ -273,11 +272,11 @@ final class TicketController extends AbstractController
     {
         $this->denyAccessUnlessGranted('TICKET_DELETE', $ticket);
 
-        if ($this->isCsrfTokenValid('delete' . $ticket->getId(), $req->request->get('_token'))) {
-                $em->remove($ticket);
-                $em->flush();
-                $this->addFlash('success', 'Le ticket a bien été supprimé !');
-            }
+        if ($this->isCsrfTokenValid('delete'.$ticket->getId(), $req->request->get('_token'))) {
+            $em->remove($ticket);
+            $em->flush();
+            $this->addFlash('success', 'Le ticket a bien été supprimé !');
+        }
 
         return $this->redirectToRoute('ticket.index', [], Response::HTTP_SEE_OTHER);
     }
@@ -292,7 +291,7 @@ final class TicketController extends AbstractController
         $filters['statusFilter'] = null;
 
         $tickets = $ticketRepository->findVisibleTo(
-            $this->getUser(),
+            $this->currentUser(),
             $filters['q'],
             $filters['priority'],
             $filters['overdue'],
@@ -348,7 +347,7 @@ final class TicketController extends AbstractController
     {
         $this->denyAccessUnlessGranted('TICKET_TOGGLE', $ticket);
 
-        if (!$this->isCsrfTokenValid('status' . $ticket->getId(), (string) $req->request->get('_token'))) {
+        if (!$this->isCsrfTokenValid('status'.$ticket->getId(), (string) $req->request->get('_token'))) {
             if ($req->isXmlHttpRequest()) {
                 return new JsonResponse(['error' => 'Jeton CSRF invalide.'], Response::HTTP_BAD_REQUEST);
             }
@@ -378,6 +377,17 @@ final class TicketController extends AbstractController
         return $this->redirectToRoute('ticket.index', $this->filterParamsFromRequest($req), Response::HTTP_SEE_OTHER);
     }
 
+    private function currentUser(): User
+    {
+        $user = $this->getUser();
+
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
+
+        return $user;
+    }
+
     /**
      * Reconstruit les filtres actifs à partir des champs cachés du formulaire.
      *
@@ -388,7 +398,7 @@ final class TicketController extends AbstractController
         $params = [];
 
         foreach (['q', 'priority', 'overdue', 'tri', 'status', 'assignee', 'owner', 'from', 'to', 'tag'] as $name) {
-            $value = $req->request->get('_' . $name);
+            $value = $req->request->get('_'.$name);
             if (is_string($value) && '' !== $value) {
                 $params[$name] = $value;
             }
@@ -413,7 +423,7 @@ final class TicketController extends AbstractController
     public function exportTickets(TicketRepository $ticketRepository, Request $req, UserRepository $userRepository, TagRepository $tagRepository): Response
     {
         $filters = $this->readFilters($req, $userRepository, $tagRepository);
-        $user = $this->getUser();
+        $user = $this->currentUser();
 
         $tickets = $ticketRepository->findVisibleTo(
             $user,
@@ -448,7 +458,7 @@ final class TicketController extends AbstractController
         }
 
         rewind($handle);
-        $csv = "\xEF\xBB\xBF" . stream_get_contents($handle);
+        $csv = "\xEF\xBB\xBF".stream_get_contents($handle);
         fclose($handle);
 
         $response = new Response($csv);
@@ -466,15 +476,15 @@ final class TicketController extends AbstractController
     {
         $value = (string) $value;
 
-        if ($value !== '' && str_contains("=+-@\t\r", $value[0])) {
-            return "'" . $value;
+        if ('' !== $value && str_contains("=+-@\t\r", $value[0])) {
+            return "'".$value;
         }
 
         return $value;
     }
 
     /**
-     * @return array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tag: ?Tag, tagId: ?int}
+     * @return array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?\DateTimeImmutable, createdTo: ?\DateTimeImmutable, tag: ?Tag, tagId: ?int}
      */
     private function readFilters(Request $req, UserRepository $userRepository, TagRepository $tagRepository): array
     {
@@ -522,18 +532,18 @@ final class TicketController extends AbstractController
             'createdFrom' => $createdFrom,
             'createdTo' => $createdTo,
             'tag' => $tag,
-            'tagId' => null !== $tag ? $tag->getId() : null,
+            'tagId' => $tag?->getId(),
         ];
     }
 
-    private function parseDate(mixed $value): ?DateTimeImmutable
+    private function parseDate(mixed $value): ?\DateTimeImmutable
     {
         if (!is_string($value) || '' === trim($value)) {
             return null;
         }
 
         try {
-            return new DateTimeImmutable($value);
+            return new \DateTimeImmutable($value);
         } catch (\Throwable) {
             return null;
         }
@@ -548,7 +558,7 @@ final class TicketController extends AbstractController
      *
      * `params` contient les paramètres d'URL à supprimer pour retirer le filtre.
      *
-     * @param array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?DateTimeImmutable, createdTo: ?DateTimeImmutable, tag: ?Tag, tagId: ?int} $filters
+     * @param array{q: ?string, priority: ?TicketPriority, overdue: bool, sort: string, status: string, statusFilter: ?TicketStatus, assignee: ?User, unassigned: bool, assigneeId: int|'none'|null, owner: ?User, ownerId: ?int, createdFrom: ?\DateTimeImmutable, createdTo: ?\DateTimeImmutable, tag: ?Tag, tagId: ?int} $filters
      *
      * @return list<array{label: string, params: list<string>}>
      */
@@ -557,15 +567,15 @@ final class TicketController extends AbstractController
         $chips = [];
 
         if (null !== $filters['q'] && '' !== trim($filters['q'])) {
-            $chips[] = ['label' => '« ' . $filters['q'] . ' »', 'params' => ['q']];
+            $chips[] = ['label' => '« '.$filters['q'].' »', 'params' => ['q']];
         }
 
         if (null !== $filters['tag']) {
-            $chips[] = ['label' => 'Étiquette : ' . $filters['tag']->getName(), 'params' => ['tag']];
+            $chips[] = ['label' => 'Étiquette : '.$filters['tag']->getName(), 'params' => ['tag']];
         }
 
         if (null !== $filters['priority']) {
-            $chips[] = ['label' => 'Priorité : ' . $filters['priority']->label(), 'params' => ['priority']];
+            $chips[] = ['label' => 'Priorité : '.$filters['priority']->label(), 'params' => ['priority']];
         }
 
         if ($filters['overdue']) {
@@ -574,17 +584,17 @@ final class TicketController extends AbstractController
 
         $status = TicketStatus::tryFrom($filters['status']);
         if (null !== $status) {
-            $chips[] = ['label' => 'Statut : ' . $status->label(), 'params' => ['status']];
+            $chips[] = ['label' => 'Statut : '.$status->label(), 'params' => ['status']];
         }
 
         if ($filters['unassigned']) {
             $chips[] = ['label' => 'Non assignés', 'params' => ['assignee']];
         } elseif (null !== $filters['assignee']) {
-            $chips[] = ['label' => 'Assigné à ' . (string) $filters['assignee']->getEmail(), 'params' => ['assignee']];
+            $chips[] = ['label' => 'Assigné à '.(string) $filters['assignee']->getEmail(), 'params' => ['assignee']];
         }
 
         if (null !== $filters['owner']) {
-            $chips[] = ['label' => 'Propriétaire : ' . (string) $filters['owner']->getEmail(), 'params' => ['owner']];
+            $chips[] = ['label' => 'Propriétaire : '.(string) $filters['owner']->getEmail(), 'params' => ['owner']];
         }
 
         return [...$chips, ...$this->describePeriodFilter($filters['createdFrom'], $filters['createdTo'])];
@@ -593,7 +603,7 @@ final class TicketController extends AbstractController
     /**
      * @return list<array{label: string, params: list<string>}>
      */
-    private function describePeriodFilter(?DateTimeImmutable $from, ?DateTimeImmutable $to): array
+    private function describePeriodFilter(?\DateTimeImmutable $from, ?\DateTimeImmutable $to): array
     {
         $params = ['from', 'to'];
 
@@ -602,11 +612,11 @@ final class TicketController extends AbstractController
         }
 
         if (null !== $from) {
-            return [['label' => 'Créés depuis le ' . $from->format('d/m/Y'), 'params' => $params]];
+            return [['label' => 'Créés depuis le '.$from->format('d/m/Y'), 'params' => $params]];
         }
 
         if (null !== $to) {
-            return [['label' => 'Créés jusqu\'au ' . $to->format('d/m/Y'), 'params' => $params]];
+            return [['label' => 'Créés jusqu\'au '.$to->format('d/m/Y'), 'params' => $params]];
         }
 
         return [];

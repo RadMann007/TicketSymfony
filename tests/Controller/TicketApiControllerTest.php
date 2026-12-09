@@ -147,7 +147,7 @@ final class TicketApiControllerTest extends WebTestCase
         $other = $this->createUser('other@test.com');
         $ticket = $this->createTicket($owner);
 
-        $this->apiRequest('GET', '/api/tickets/' . $ticket->getId(), $other);
+        $this->apiRequest('GET', '/api/tickets/'.$ticket->getId(), $other);
 
         self::assertResponseStatusCodeSame(403);
     }
@@ -158,7 +158,7 @@ final class TicketApiControllerTest extends WebTestCase
         $other = $this->createUser('other@test.com');
         $ticket = $this->createTicket($owner);
 
-        $this->apiRequest('DELETE', '/api/tickets/' . $ticket->getId(), $other);
+        $this->apiRequest('DELETE', '/api/tickets/'.$ticket->getId(), $other);
 
         self::assertResponseStatusCodeSame(403);
         self::assertNotNull($this->entityManager->getRepository(Ticket::class)->find($ticket->getId()));
@@ -177,7 +177,7 @@ final class TicketApiControllerTest extends WebTestCase
         ]);
 
         self::assertResponseStatusCodeSame(201);
-        self::assertResponseHeaderSame('Location', 'http://localhost/api/tickets/' . $this->lastTicketId());
+        self::assertResponseHeaderSame('Location', 'http://localhost/api/tickets/'.$this->lastTicketId());
 
         $this->entityManager->clear();
         $ticket = $this->entityManager->getRepository(Ticket::class)->find($this->lastTicketId());
@@ -250,7 +250,7 @@ final class TicketApiControllerTest extends WebTestCase
         $admin = $this->createUser('admin@test.com', ['ROLE_ADMIN']);
         $ticket = $this->createTicket($admin);
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticket->getId(), $admin, [
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticket->getId(), $admin, [
             'assignedToId' => 999999,
         ]);
 
@@ -264,7 +264,7 @@ final class TicketApiControllerTest extends WebTestCase
         $ticket = $this->createTicket($owner, 'Nom initial');
         $ticketId = $ticket->getId();
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticketId, $owner, [
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticketId, $owner, [
             'name' => 'Nom modifié',
             'priority' => 'low',
             'dueDate' => '2027-01-15',
@@ -275,8 +275,8 @@ final class TicketApiControllerTest extends WebTestCase
         $this->entityManager->clear();
         $updated = $this->entityManager->getRepository(Ticket::class)->find($ticketId);
         self::assertSame('Nom modifié', $updated?->getName());
-        self::assertSame(TicketPriority::Low, $updated?->getPriority());
-        self::assertSame('2027-01-15', $updated?->getDueDate()?->format('Y-m-d'));
+        self::assertSame(TicketPriority::Low, $updated->getPriority());
+        self::assertSame('2027-01-15', $updated->getDueDate()?->format('Y-m-d'));
     }
 
     public function testUpdateRejectsEmptyName(): void
@@ -285,7 +285,7 @@ final class TicketApiControllerTest extends WebTestCase
         $ticket = $this->createTicket($owner, 'Nom initial');
         $ticketId = $ticket->getId();
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticketId, $owner, [
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticketId, $owner, [
             'name' => '',
         ]);
 
@@ -303,7 +303,7 @@ final class TicketApiControllerTest extends WebTestCase
         $ticket = $this->createTicket($owner, 'Nom initial');
         $ticketId = $ticket->getId();
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticketId, $owner, [
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticketId, $owner, [
             'name' => null,
         ]);
 
@@ -320,7 +320,7 @@ final class TicketApiControllerTest extends WebTestCase
         $ticket = $this->createTicket($owner, 'Nom initial');
         $ticketId = $ticket->getId();
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticketId, $owner, [
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticketId, $owner, [
             'priority' => 'high',
         ]);
 
@@ -329,7 +329,7 @@ final class TicketApiControllerTest extends WebTestCase
         $this->entityManager->clear();
         $updated = $this->entityManager->getRepository(Ticket::class)->find($ticketId);
         self::assertSame('Nom initial', $updated?->getName());
-        self::assertSame(TicketPriority::High, $updated?->getPriority());
+        self::assertSame(TicketPriority::High, $updated->getPriority());
     }
 
     public function testPutIsNotAllowed(): void
@@ -337,7 +337,7 @@ final class TicketApiControllerTest extends WebTestCase
         $owner = $this->createUser('owner@test.com');
         $ticket = $this->createTicket($owner, 'Nom initial');
 
-        $this->apiRequest('PUT', '/api/tickets/' . $ticket->getId(), $owner, [
+        $this->apiRequest('PUT', '/api/tickets/'.$ticket->getId(), $owner, [
             'name' => 'Remplacement complet',
         ]);
 
@@ -355,7 +355,7 @@ final class TicketApiControllerTest extends WebTestCase
         $this->entityManager->flush();
         $ticketId = $ticket->getId();
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticketId, $admin, [
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticketId, $admin, [
             'comment' => null,
             'dueDate' => null,
             'assignedToId' => null,
@@ -376,23 +376,23 @@ final class TicketApiControllerTest extends WebTestCase
         $ticket = $this->createTicket($owner, 'À clôturer');
         $ticketId = $ticket->getId();
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticketId, $owner, ['isDone' => true]);
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticketId, $owner, ['isDone' => true]);
 
         self::assertResponseIsSuccessful();
 
         $this->entityManager->clear();
         $closed = $this->entityManager->getRepository(Ticket::class)->find($ticketId);
         self::assertSame(TicketStatus::Done, $closed?->getStatus());
-        self::assertNotNull($closed?->getCompletedAt());
+        self::assertNotNull($closed->getCompletedAt());
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticketId, $owner, ['isDone' => false]);
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticketId, $owner, ['isDone' => false]);
 
         self::assertResponseIsSuccessful();
 
         $this->entityManager->clear();
         $reopened = $this->entityManager->getRepository(Ticket::class)->find($ticketId);
         self::assertSame(TicketStatus::Open, $reopened?->getStatus());
-        self::assertNull($reopened?->getCompletedAt());
+        self::assertNull($reopened->getCompletedAt());
     }
 
     public function testStatusAndIsDoneCannotBeCombined(): void
@@ -400,7 +400,7 @@ final class TicketApiControllerTest extends WebTestCase
         $owner = $this->createUser('owner@test.com');
         $ticket = $this->createTicket($owner);
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticket->getId(), $owner, [
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticket->getId(), $owner, [
             'status' => 'done',
             'isDone' => true,
         ]);
@@ -414,7 +414,7 @@ final class TicketApiControllerTest extends WebTestCase
         $ticket = $this->createTicket($owner, 'À terminer');
         $ticketId = $ticket->getId();
 
-        $this->apiRequest('PATCH', '/api/tickets/' . $ticketId, $owner, [
+        $this->apiRequest('PATCH', '/api/tickets/'.$ticketId, $owner, [
             'status' => 'done',
         ]);
 
@@ -423,7 +423,7 @@ final class TicketApiControllerTest extends WebTestCase
         $this->entityManager->clear();
         $updated = $this->entityManager->getRepository(Ticket::class)->find($ticketId);
         self::assertSame(TicketStatus::Done, $updated?->getStatus());
-        self::assertNotNull($updated?->getCompletedAt());
+        self::assertNotNull($updated->getCompletedAt());
     }
 
     public function testInvalidStatusIsRejected(): void
