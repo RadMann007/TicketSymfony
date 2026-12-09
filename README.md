@@ -68,7 +68,15 @@ Elle enchaîne, dans cet ordre :
 1. `php-cs-fixer fix --dry-run --diff` (style Symfony) ;
 2. `rector process --dry-run` (montée de version PHP) ;
 3. `phpstan analyse` (niveau 5) ;
-4. `phpunit`.
+4. `php bin/console tailwind:build --env=test` (CSS compilé) ;
+5. `phpunit`.
+
+L'étape Tailwind est indispensable : en environnement `test`, le bundle
+Symfonycasts Tailwind ne compile pas le CSS à la demande (`strict_mode: false`).
+Sans `var/tailwind/app.built.css`, l'AssetMapper échoue sur l'`@import
+'tailwindcss'` de `assets/styles/app.css`, et toutes les pages HTML répondent
+500. Sur un poste où le CSS a déjà été construit (via `symfony serve` ou un
+précédent `tailwind:build`), cette étape ne change rien.
 
 Chaque outil peut aussi être lancé séparément :
 
@@ -76,6 +84,7 @@ Chaque outil peut aussi être lancé séparément :
 php vendor/bin/php-cs-fixer fix --dry-run --diff
 php vendor/bin/rector process --dry-run
 php vendor/bin/phpstan analyse
+php bin/console tailwind:build --env=test
 php bin/phpunit
 ```
 
