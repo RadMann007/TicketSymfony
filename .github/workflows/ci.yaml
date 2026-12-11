@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
     name: PHP ${{ matrix.php }} - ${{ matrix.timezone }}
@@ -51,6 +55,18 @@ jobs:
         run: |
           php -r "echo 'Timezone: ', date_default_timezone_get(), PHP_EOL;"
 
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
@@ -59,17 +75,5 @@ jobs:
           php bin/console doctrine:database:create --if-not-exists --env=test
           php bin/console doctrine:migrations:migrate --no-interaction --env=test
 
-      - name: Build Tailwind CSS
-        run: php bin/console tailwind:build --env=test
-
-      - name: PHP CS Fixer
-        run: php vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no
-
-      - name: Rector
-        run: php vendor/bin/rector process --dry-run
-
-      - name: PHPStan
-        run: php vendor/bin/phpstan analyse --no-progress
-
-      - name: PHPUnit
-        run: php bin/phpunit
+      - name: Quality checks and tests
+        run: composer ci
