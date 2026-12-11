@@ -55,6 +55,16 @@ php bin/console doctrine:database:create --if-not-exists --env=test
 php bin/console doctrine:migrations:migrate --no-interaction --env=test
 ```
 
+Si votre base locale diffère des valeurs par défaut de `.env` (MySQL en `root`
+sans mot de passe), créez un fichier `.env.test.local` — non versionné — pour
+surcharger `DATABASE_URL` sans modifier `.env` :
+
+```bash
+DATABASE_URL="mysql://app:motdepasse@127.0.0.1:3306/ticket?serverVersion=8.0.30&charset=utf8mb4"
+```
+
+Le suffixe `_test` reste ajouté automatiquement par `when@test`.
+
 ## Contrôles qualité
 
 Tous les contrôles s'exécutent avec une seule commande :
@@ -88,6 +98,6 @@ php bin/console tailwind:build --env=test
 php bin/phpunit
 ```
 
-La CI GitHub Actions (`.github/workflows/ci.yaml`) rejoue ces contrôles sur
+La CI GitHub Actions (`.github/workflows/ci.yaml`) rejoue `composer ci` sur
 chaque pull request, avec une matrice `UTC` / `Europe/Paris` pour vérifier que
 le code ne dépend pas du fuseau horaire du serveur.
