@@ -11,6 +11,7 @@ use App\Service\DeadlineCalendar;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Clock\ClockInterface;
 
 /**
  * @extends ServiceEntityRepository<Ticket>
@@ -27,9 +28,16 @@ class TicketRepository extends ServiceEntityRepository
      */
     public const SORTS = [self::SORT_RECENT, self::SORT_OLDEST, self::SORT_PRIORITY, self::SORT_DUE];
 
-    public function __construct(ManagerRegistry $registry)
-    {
+    public function __construct(
+        ManagerRegistry $registry,
+        private readonly ClockInterface $clock,
+    ) {
         parent::__construct($registry, Ticket::class);
+    }
+
+    private function today(): \DateTimeImmutable
+    {
+        return $this->clock->now()->setTime(0, 0);
     }
 
     public function findByOwner(User $owner, ?string $q = null): array
@@ -80,7 +88,7 @@ class TicketRepository extends ServiceEntityRepository
                 ->andWhere('t.dueDate IS NOT NULL')
                 ->andWhere('t.dueDate < :today')
                 ->setParameter('done', TicketStatus::Done)
-                ->setParameter('today', new \DateTimeImmutable('today'));
+                ->setParameter('today', $this->today());
         }
 
         if (null !== $status) {
@@ -226,7 +234,7 @@ class TicketRepository extends ServiceEntityRepository
             ->andWhere('t.dueDate < :today')
             ->setParameter('user', $user)
             ->setParameter('done', TicketStatus::Done)
-            ->setParameter('today', new \DateTimeImmutable('today'))
+            ->setParameter('today', $this->today())
             ->getQuery()
             ->getSingleScalarResult();
     }
@@ -299,7 +307,7 @@ class TicketRepository extends ServiceEntityRepository
      * l'application cible MySQL 8 et les agrégats d'intervalle ne sont pas
      * exprimables en DQL portable.
      *
-     * @param list<\DateTimeImmutable> $weekStarts débuts des semaines affichées, du plus ancien au plus récent
+     * @param array<array-key, \DateTimeImmutable> $weekStarts débuts des semaines affichées, du plus ancien au plus récent (clés normalisées)
      *
      * @return array{
      *     resolvedCount: int,
@@ -314,6 +322,11 @@ class TicketRepository extends ServiceEntityRepository
      */
     public function aggregateAnalytics(User $user, bool $seeAll, array $weekStarts): array
     {
+        // Les noms de paramètres SQL sont construits avec l'index (%d) : on
+        // normalise les clés pour qu'un tableau associatif ne les fasse pas
+        // entrer en collision.
+        $weekStarts = array_values($weekStarts);
+
         $connection = $this->getEntityManager()->getConnection();
 
         $createdSelects = [];
