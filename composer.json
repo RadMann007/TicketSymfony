@@ -101,9 +101,15 @@
             "importmap:install": "symfony-cmd"
         },
         "ci": [
+            "@ci:static",
+            "@ci:test"
+        ],
+        "ci:static": [
             "@php vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no",
             "@php vendor/bin/rector process --dry-run",
-            "@php vendor/bin/phpstan analyse --no-progress",
+            "@php vendor/bin/phpstan analyse --no-progress"
+        ],
+        "ci:test": [
             "@php bin/console tailwind:build --env=test",
             "@php bin/phpunit"
         ],
