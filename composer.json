@@ -7,6 +7,10 @@
         "php": ">=8.4",
         "ext-ctype": "*",
         "ext-iconv": "*",
+        "ext-intl": "*",
+        "ext-mbstring": "*",
+        "ext-pdo_mysql": "*",
+        "ext-xml": "*",
         "doctrine/annotations": "^2.0",
         "doctrine/doctrine-bundle": "^3.3",
         "doctrine/doctrine-migrations-bundle": "^4.0",
@@ -62,6 +66,10 @@
             "symfony/runtime": true
         },
         "bump-after-update": true,
+        "platform": {
+            "php": "8.4.1"
+        },
+        "process-timeout": 0,
         "sort-packages": true
     },
     "autoload": {
@@ -93,9 +101,15 @@
             "importmap:install": "symfony-cmd"
         },
         "ci": [
+            "@ci:static",
+            "@ci:test"
+        ],
+        "ci:static": [
             "@php vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no",
             "@php vendor/bin/rector process --dry-run",
-            "@php vendor/bin/phpstan analyse --no-progress",
+            "@php vendor/bin/phpstan analyse --no-progress"
+        ],
+        "ci:test": [
             "@php bin/console tailwind:build --env=test",
             "@php bin/phpunit"
         ],
