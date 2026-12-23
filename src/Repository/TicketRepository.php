@@ -2,7 +2,7 @@
 
 namespace App\Repository;
 
-use App\Entity\Tag;
+use App\Dto\TicketSearch;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
@@ -58,32 +58,19 @@ class TicketRepository extends ServiceEntityRepository
      * Pass $seeAll = true (e.g. for an admin, whose TICKET_VIEW voter always
      * grants access) to skip that restriction and reach every ticket.
      */
-    public function findVisibleTo(
-        User $user,
-        ?string $q = null,
-        ?TicketPriority $priority = null,
-        bool $overdueOnly = false,
-        string $sort = self::SORT_RECENT,
-        ?TicketStatus $status = null,
-        ?User $assignee = null,
-        bool $unassignedOnly = false,
-        ?User $owner = null,
-        ?\DateTimeImmutable $createdFrom = null,
-        ?\DateTimeImmutable $createdTo = null,
-        ?Tag $tag = null,
-        bool $seeAll = false,
-    ): array {
+    public function findVisibleTo(User $user, TicketSearch $search, bool $seeAll = false): array
+    {
         $qb = $this->createQueryBuilder('t');
 
         $this->applyVisibility($qb, $user, $seeAll);
-        $this->applySearch($qb, $q);
+        $this->applySearch($qb, $search->q);
 
-        if (null !== $priority) {
+        if (null !== $search->priority) {
             $qb->andWhere('t.priority = :priority')
-                ->setParameter('priority', $priority);
+                ->setParameter('priority', $search->priority);
         }
 
-        if ($overdueOnly) {
+        if ($search->overdue) {
             $qb->andWhere('t.status != :done')
                 ->andWhere('t.dueDate IS NOT NULL')
                 ->andWhere('t.dueDate < :today')
@@ -91,40 +78,41 @@ class TicketRepository extends ServiceEntityRepository
                 ->setParameter('today', $this->today());
         }
 
-        if (null !== $status) {
+        if (null !== $search->status) {
             $qb->andWhere('t.status = :status')
-                ->setParameter('status', $status);
+                ->setParameter('status', $search->status);
         }
 
-        if ($unassignedOnly) {
+        if ('none' === $search->assignee) {
             $qb->andWhere('t.assignedTo IS NULL');
-        } elseif (null !== $assignee) {
+        } elseif ($search->assignee instanceof User) {
             $qb->andWhere('t.assignedTo = :assignee')
-                ->setParameter('assignee', $assignee);
+                ->setParameter('assignee', $search->assignee);
         }
 
-        if (null !== $owner) {
+        if (null !== $search->owner) {
             $qb->andWhere('t.owner = :owner')
-                ->setParameter('owner', $owner);
+                ->setParameter('owner', $search->owner);
         }
 
-        if (null !== $createdFrom) {
+        if (null !== $search->createdFrom) {
             $qb->andWhere('t.createdAt >= :createdFrom')
-                ->setParameter('createdFrom', $createdFrom);
+                ->setParameter('createdFrom', $search->createdFrom);
         }
 
-        if (null !== $createdTo) {
-            $createdTo = $createdTo->modify('+1 day');
+        if (null !== $search->createdTo) {
+            $createdTo = $search->createdTo->modify('+1 day');
             $qb->andWhere('t.createdAt < :createdTo')
                 ->setParameter('createdTo', $createdTo);
         }
 
-        if (null !== $tag) {
-            $qb->andWhere(':tag MEMBER OF t.tags')
-                ->setParameter('tag', $tag);
+        if (null !== $search->tagId) {
+            $qb->innerJoin('t.tags', 'filterTag')
+                ->andWhere('filterTag.id = :tagId')
+                ->setParameter('tagId', $search->tagId);
         }
 
-        $this->applySort($qb, $sort);
+        $this->applySort($qb, $search->getSort());
 
         return $qb->getQuery()->getResult();
     }
