@@ -3,18 +3,6 @@
 {% block title %}Liste des tickets{% endblock %}
 
 {% block page_content %}
-    {% set filterParams = {
-        q: q,
-        priority: priority ? priority.value : null,
-        overdue: overdue ? 1 : null,
-        tri: sort != 'recent' ? sort : null,
-        status: status != 'all' ? status : null,
-        assignee: assignee,
-        owner: owner,
-        from: createdFrom ? createdFrom|date('Y-m-d') : null,
-        to: createdTo ? createdTo|date('Y-m-d') : null,
-        tag: tag,
-    } %}
     <div class="mx-auto w-full max-w-6xl px-4 py-6">
 
         {# Messages flash #}
@@ -32,8 +20,8 @@
                 <span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
                     {{ pagination.getTotalItemCount() }}
                 </span>
-                {% if q %}
-                    <span class="truncate text-sm text-muted-foreground">pour « {{ q }} »</span>
+                {% if search.q %}
+                    <span class="truncate text-sm text-muted-foreground">pour « {{ search.q }} »</span>
                 {% endif %}
             </div>
             <div class="flex items-center gap-2">
@@ -53,9 +41,9 @@
         </div>
 
         {% set selectClass = 'h-9 min-w-0 truncate rounded-lg border border-input bg-transparent px-2.5 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30' %}
-        {% set advancedCount = (status != 'all' ? 1 : 0) + (assignee is not null ? 1 : 0) + (owner is not null ? 1 : 0) + (createdFrom or createdTo ? 1 : 0) %}
+        {% set advancedCount = (search.status is not null ? 1 : 0) + (search.assignee is not null ? 1 : 0) + (search.owner is not null ? 1 : 0) + (search.createdFrom or search.createdTo ? 1 : 0) %}
         {% set hasAdvanced = advancedCount > 0 %}
-        {% set hasAnyFilter = q or priority or tag or overdue or sort != 'recent' or hasAdvanced %}
+        {% set hasAnyFilter = search.q or search.priority or search.tagId or search.overdue or search.sort != 'recent' or hasAdvanced %}
 
         {# Recherche et filtres #}
         {# data-turbo="false" : la filtration est une vraie navigation GET. Turbo
@@ -71,7 +59,7 @@
                                   class="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <twig:Input
                         name="q"
-                        value="{{ q }}"
+                        value="{{ search.q }}"
                         placeholder="Rechercher un ticket..."
                         class="h-9 w-full pl-8 text-sm"
                     />
@@ -83,12 +71,12 @@
                             class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
                         <option value="">Toutes priorités</option>
                         {% for value, label in {'high': 'Haute', 'normal': 'Normale', 'low': 'Basse'} %}
-                            <option value="{{ value }}" {{ priority and priority.value == value ? 'selected' }}>{{ label }}</option>
+                            <option value="{{ value }}" {{ search.priority and search.priority.value == value ? 'selected' }}>{{ label }}</option>
                         {% endfor %}
                     </select>
 
                     <label class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input px-2.5 text-xs transition-colors hover:bg-muted/50 has-checked:border-destructive/40 has-checked:bg-destructive/5 has-checked:text-destructive">
-                        <input type="checkbox" name="overdue" value="1" {{ overdue ? 'checked' }}
+                        <input type="checkbox" name="overdue" value="1" {{ search.overdue ? 'checked' }}
                                class="size-3.5 rounded border-input accent-destructive">
                         En retard
                     </label>
@@ -99,7 +87,7 @@
                                 class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
                             <option value="">Toutes étiquettes</option>
                             {% for availableTag in tags %}
-                                <option value="{{ availableTag.id }}" {{ tag == availableTag.id ? 'selected' }}>{{ availableTag.name }}</option>
+                                <option value="{{ availableTag.id }}" {{ search.tagId == availableTag.id ? 'selected' }}>{{ availableTag.name }}</option>
                             {% endfor %}
                         </select>
                     {% endif %}
@@ -108,7 +96,7 @@
                     <select id="filter-sort" name="tri"
                             class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
                         {% for value, label in sortOptions %}
-                            <option value="{{ value }}" {{ sort == value ? 'selected' }}>{{ label }}</option>
+                            <option value="{{ value }}" {{ search.sort == value ? 'selected' }}>{{ label }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -146,10 +134,10 @@
                         <div class="min-w-0 space-y-1.5">
                             <label for="filter-status" class="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Statut</label>
                             <select id="filter-status" name="status" class="{{ selectClass }} w-full">
-                                <option value="all" {{ status == 'all' ? 'selected' }}>Tous</option>
-                                <option value="open" {{ status == 'open' ? 'selected' }}>Ouverts</option>
-                                <option value="in_progress" {{ status == 'in_progress' ? 'selected' }}>En cours</option>
-                                <option value="done" {{ status == 'done' ? 'selected' }}>Terminés</option>
+                                <option value="all" {{ search.status is null ? 'selected' }}>Tous</option>
+                                <option value="open" {{ search.status and search.status.value == 'open' ? 'selected' }}>Ouverts</option>
+                                <option value="in_progress" {{ search.status and search.status.value == 'in_progress' ? 'selected' }}>En cours</option>
+                                <option value="done" {{ search.status and search.status.value == 'done' ? 'selected' }}>Terminés</option>
                             </select>
                         </div>
 
@@ -157,9 +145,9 @@
                             <label for="filter-assignee" class="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Assigné à</label>
                             <select id="filter-assignee" name="assignee" class="{{ selectClass }} w-full">
                                 <option value="">Tous</option>
-                                <option value="none" {{ assignee == 'none' ? 'selected' }}>Non assignés</option>
+                                <option value="none" {{ search.assigneeValue == 'none' ? 'selected' }}>Non assignés</option>
                                 {% for u in users %}
-                                    <option value="{{ u.id }}" {{ assignee == u.id ? 'selected' }}>{{ u.email }}</option>
+                                    <option value="{{ u.id }}" {{ search.assigneeValue == u.id ? 'selected' }}>{{ u.email }}</option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -170,7 +158,7 @@
                                 <select id="filter-owner" name="owner" class="{{ selectClass }} w-full">
                                     <option value="">Tous</option>
                                     {% for u in users %}
-                                        <option value="{{ u.id }}" {{ owner == u.id ? 'selected' }}>{{ u.email }}</option>
+                                        <option value="{{ u.id }}" {{ search.ownerId == u.id ? 'selected' }}>{{ u.email }}</option>
                                     {% endfor %}
                                 </select>
                             </div>
@@ -181,12 +169,12 @@
                             <div class="grid min-w-0 grid-cols-2 gap-1.5">
                                 <label class="min-w-0">
                                     <span class="sr-only">Date de début</span>
-                                    <input type="date" name="from" value="{{ createdFrom ? createdFrom|date('Y-m-d') : '' }}"
+                                    <input type="date" name="from" value="{{ search.createdFrom ? search.createdFrom|date('Y-m-d') : '' }}"
                                            class="{{ selectClass }} w-full px-2">
                                 </label>
                                 <label class="min-w-0">
                                     <span class="sr-only">Date de fin</span>
-                                    <input type="date" name="to" value="{{ createdTo ? createdTo|date('Y-m-d') : '' }}"
+                                    <input type="date" name="to" value="{{ search.createdTo ? search.createdTo|date('Y-m-d') : '' }}"
                                            class="{{ selectClass }} w-full px-2">
                                 </label>
                             </div>
