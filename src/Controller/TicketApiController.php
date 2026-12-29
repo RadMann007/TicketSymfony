@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Dto\TicketInput;
+use App\Dto\TicketSearch;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
@@ -31,7 +32,7 @@ final class TicketApiController extends AbstractController
 
         // Un admin voit tous les tickets (TICKET_VIEW lui est toujours accordé),
         // les autres seulement ceux dont ils sont propriétaires ou assignés.
-        $tickets = $ticketRepository->findVisibleTo($user, seeAll: $this->isGranted('ROLE_ADMIN'));
+        $tickets = $ticketRepository->findVisibleTo($user, new TicketSearch(), $this->isGranted('ROLE_ADMIN'));
 
         return $this->jsonResponse($serializer, $tickets, Response::HTTP_OK);
     }

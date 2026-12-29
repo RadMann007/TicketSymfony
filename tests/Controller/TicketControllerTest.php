@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Dto\TicketSearch;
 use App\Entity\Comment;
 use App\Entity\Tag;
 use App\Entity\Ticket;
@@ -183,6 +184,20 @@ final class TicketControllerTest extends WebTestCase
         self::assertSelectorTextNotContains('body', 'Retard déjà réglé');
     }
 
+    public function testOverdueZeroDoesNotFilterTickets(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Ticket en retard', null, TicketStatus::Open, null, new \DateTimeImmutable('-3 days'));
+        $this->createTicket($user, 'Ticket à venir', null, TicketStatus::Open, null, new \DateTimeImmutable('+3 days'));
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['overdue' => '0']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Ticket en retard');
+        self::assertSelectorTextContains('body', 'Ticket à venir');
+    }
+
     public function testIndexSortsByPriority(): void
     {
         $user = $this->createUser();
@@ -195,7 +210,7 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
 
         $ordered = static::getContainer()->get(TicketRepository::class)
-            ->findVisibleTo($user, null, null, false, TicketRepository::SORT_PRIORITY);
+            ->findVisibleTo($user, new TicketSearch(sort: TicketRepository::SORT_PRIORITY));
         self::assertSame(
             ['Priorité haute', 'Priorité basse'],
             array_map(static fn (Ticket $ticket): ?string => $ticket->getName(), $ordered)
@@ -755,6 +770,21 @@ final class TicketControllerTest extends WebTestCase
         self::assertSame('31/12/2026', $datedRow['Échéance']);
     }
 
+    public function testExportAppliesSearchFilters(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Ticket exporté');
+        $this->createTicket($user, 'Ticket exclu');
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/ticket/export', ['q' => 'exporté']);
+
+        self::assertResponseIsSuccessful();
+        $csv = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Ticket exporté', $csv);
+        self::assertStringNotContainsString('Ticket exclu', $csv);
+    }
+
     public function testUploadAndDeleteAttachment(): void
     {
         $user = $this->createUser();
@@ -929,6 +959,20 @@ final class TicketControllerTest extends WebTestCase
         self::assertSelectorTextNotContains('body', 'Ticket terminé');
     }
 
+    public function testStatusAllShowsEveryStatus(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Ticket ouvert', null, TicketStatus::Open);
+        $this->createTicket($user, 'Ticket terminé', null, TicketStatus::Done);
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['status' => 'all']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Ticket ouvert');
+        self::assertSelectorTextContains('body', 'Ticket terminé');
+    }
+
     public function testIndexFiltersUnassignedTickets(): void
     {
         $user = $this->createUser();
@@ -978,6 +1022,59 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Ticket étiqueté');
         self::assertSelectorTextNotContains('body', 'Ticket sans étiquette');
+    }
+
+    public function testUnknownTagReturnsNoTicket(): void
+    {
+        $user = $this->createUser();
+        $bug = $this->createTag('Bug');
+        $tagged = $this->createTicket($user, 'Ticket étiqueté');
+        $tagged->addTag($bug);
+        $this->createTicket($user, 'Ticket sans étiquette');
+        $this->entityManager->flush();
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['tag' => '999999']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Aucun ticket ne correspond aux filtres');
+        self::assertSelectorTextNotContains('body', 'Ticket étiqueté');
+        self::assertSelectorTextNotContains('body', 'Ticket sans étiquette');
+    }
+
+    public function testInvalidFilterIsIgnoredWhileOtherFiltersAreKept(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Ticket alpha', null, TicketStatus::Open, TicketPriority::High);
+        $this->createTicket($user, 'Ticket beta', null, TicketStatus::Open, TicketPriority::High);
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', [
+            'q' => 'alpha',
+            'priority' => 'impossible',
+            'from' => 'not-a-date',
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Ticket alpha');
+        self::assertSelectorTextNotContains('body', 'Ticket beta');
+    }
+
+    public function testUnknownAssigneeIsIgnoredWhileOtherFiltersAreKept(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Ticket alpha');
+        $this->createTicket($user, 'Ticket beta');
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', [
+            'q' => 'alpha',
+            'assignee' => '999999',
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Ticket alpha');
+        self::assertSelectorTextNotContains('body', 'Ticket beta');
     }
 
     public function testTagFilterIsDisplayedAndRemovable(): void

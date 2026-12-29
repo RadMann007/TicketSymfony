@@ -2,6 +2,7 @@
 
 namespace App\Tests\Repository;
 
+use App\Dto\TicketSearch;
 use App\Entity\Ticket;
 use App\Entity\User;
 use App\Enum\TicketPriority;
@@ -82,7 +83,7 @@ final class TicketRepositoryTest extends KernelTestCase
         $this->createTicket($user, 'À venir', new \DateTimeImmutable('2001-02-04 00:00:00'));
         $this->createTicket($user, 'Déjà réglé', new \DateTimeImmutable('2001-02-02 00:00:00'), TicketStatus::Done);
 
-        $tickets = $this->repository->findVisibleTo($user, overdueOnly: true);
+        $tickets = $this->repository->findVisibleTo($user, new TicketSearch(overdue: true));
 
         self::assertCount(1, $tickets);
         self::assertSame('En retard', $tickets[0]->getName());
