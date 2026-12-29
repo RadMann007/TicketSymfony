@@ -112,7 +112,7 @@ class TicketRepository extends ServiceEntityRepository
                 ->setParameter('tagId', $search->tagId);
         }
 
-        $this->applySort($qb, $search->getSort());
+        $this->applySort($qb, $search->sort);
 
         return $qb->getQuery()->getResult();
     }

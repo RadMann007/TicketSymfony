@@ -70,8 +70,8 @@
                     <select id="filter-priority" name="priority"
                             class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
                         <option value="">Toutes priorités</option>
-                        {% for value, label in {'high': 'Haute', 'normal': 'Normale', 'low': 'Basse'} %}
-                            <option value="{{ value }}" {{ search.priority and search.priority.value == value ? 'selected' }}>{{ label }}</option>
+                        {% for priorityOption in priorities %}
+                            <option value="{{ priorityOption.value }}" {{ search.priority == priorityOption ? 'selected' }}>{{ priorityOption.label }}</option>
                         {% endfor %}
                     </select>
 
@@ -135,9 +135,9 @@
                             <label for="filter-status" class="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Statut</label>
                             <select id="filter-status" name="status" class="{{ selectClass }} w-full">
                                 <option value="all" {{ search.status is null ? 'selected' }}>Tous</option>
-                                <option value="open" {{ search.status and search.status.value == 'open' ? 'selected' }}>Ouverts</option>
-                                <option value="in_progress" {{ search.status and search.status.value == 'in_progress' ? 'selected' }}>En cours</option>
-                                <option value="done" {{ search.status and search.status.value == 'done' ? 'selected' }}>Terminés</option>
+                                {% for statusOption in statuses %}
+                                    <option value="{{ statusOption.value }}" {{ search.status == statusOption ? 'selected' }}>{{ statusOption.label }}</option>
+                                {% endfor %}
                             </select>
                         </div>
 

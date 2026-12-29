@@ -125,4 +125,36 @@ final class TicketSearchTypeTest extends KernelTestCase
             'to' => '2026-12-01',
         ], $search->toQueryParams());
     }
+
+    public function testOverdueZeroDoesNotActivateFilter(): void
+    {
+        $search = new TicketSearch();
+        $form = $this->formFactory->createNamed('', TicketSearchType::class, $search);
+        $form->submit(['overdue' => '0']);
+
+        self::assertTrue($form->isValid());
+        self::assertFalse($search->overdue);
+        self::assertSame([], $search->toQueryParams());
+    }
+
+    public function testPageParameterDoesNotInvalidateForm(): void
+    {
+        $search = new TicketSearch();
+        $form = $this->formFactory->createNamed('', TicketSearchType::class, $search);
+        $form->submit(['q' => 'menu', 'page' => '2']);
+
+        self::assertTrue($form->isValid());
+        self::assertSame('menu', $search->q);
+    }
+
+    public function testInvalidSortFallsBackToRecent(): void
+    {
+        $search = new TicketSearch();
+        $form = $this->formFactory->createNamed('', TicketSearchType::class, $search);
+        $form->submit(['tri' => 'bogus']);
+
+        self::assertFalse($form->isValid());
+        self::assertSame(TicketRepository::SORT_RECENT, $search->sort);
+        self::assertSame([], $search->toQueryParams());
+    }
 }

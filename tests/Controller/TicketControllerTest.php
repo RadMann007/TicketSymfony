@@ -184,6 +184,20 @@ final class TicketControllerTest extends WebTestCase
         self::assertSelectorTextNotContains('body', 'Retard déjà réglé');
     }
 
+    public function testOverdueZeroDoesNotFilterTickets(): void
+    {
+        $user = $this->createUser();
+        $this->createTicket($user, 'Ticket en retard', null, TicketStatus::Open, null, new \DateTimeImmutable('-3 days'));
+        $this->createTicket($user, 'Ticket à venir', null, TicketStatus::Open, null, new \DateTimeImmutable('+3 days'));
+
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/', ['overdue' => '0']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'Ticket en retard');
+        self::assertSelectorTextContains('body', 'Ticket à venir');
+    }
+
     public function testIndexSortsByPriority(): void
     {
         $user = $this->createUser();

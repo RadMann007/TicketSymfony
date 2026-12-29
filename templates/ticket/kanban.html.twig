@@ -54,8 +54,8 @@
                 <label for="kanban-priority" class="sr-only">Priorité</label>
                 <select id="kanban-priority" name="priority" class="{{ selectClass }} w-auto min-w-[8.5rem] flex-1 sm:flex-none">
                     <option value="">Toutes priorités</option>
-                    {% for value, label in {'high': 'Haute', 'normal': 'Normale', 'low': 'Basse'} %}
-                        <option value="{{ value }}" {{ search.priority and search.priority.value == value ? 'selected' }}>{{ label }}</option>
+                    {% for priorityOption in priorities %}
+                        <option value="{{ priorityOption.value }}" {{ search.priority == priorityOption ? 'selected' }}>{{ priorityOption.label }}</option>
                     {% endfor %}
                 </select>
 

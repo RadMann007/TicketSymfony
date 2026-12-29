@@ -20,7 +20,7 @@ final class TicketSearch
         public ?string $q = null,
         public ?TicketPriority $priority = null,
         public bool $overdue = false,
-        public ?string $sort = TicketRepository::SORT_RECENT,
+        public string $sort = TicketRepository::SORT_RECENT,
         public ?TicketStatus $status = null,
         public User|string|null $assignee = null,
         public ?User $owner = null,
@@ -42,13 +42,6 @@ final class TicketSearch
     public function getOwnerId(): ?int
     {
         return $this->owner?->getId();
-    }
-
-    public function getSort(): string
-    {
-        return \is_string($this->sort) && \in_array($this->sort, TicketRepository::SORTS, true)
-            ? $this->sort
-            : TicketRepository::SORT_RECENT;
     }
 
     /**
@@ -77,9 +70,8 @@ final class TicketSearch
             $params['overdue'] = 1;
         }
 
-        $sort = $this->getSort();
-        if (TicketRepository::SORT_RECENT !== $sort) {
-            $params['tri'] = $sort;
+        if (TicketRepository::SORT_RECENT !== $this->sort) {
+            $params['tri'] = $this->sort;
         }
 
         if (null !== $this->status) {

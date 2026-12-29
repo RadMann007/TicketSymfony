@@ -37,87 +37,53 @@ final class TicketSearchType extends AbstractType
 
         $builder
             ->add('q', TextType::class, [
-                'label' => 'Recherche',
                 'required' => false,
             ])
             ->add('priority', EnumType::class, [
                 'class' => TicketPriority::class,
-                'label' => 'Priorité',
                 'required' => false,
-                'placeholder' => 'Toutes priorités',
-                'choice_label' => static fn (TicketPriority $priority): string => $priority->label(),
             ])
             ->add('overdue', CheckboxType::class, [
-                'label' => 'En retard',
                 'required' => false,
+                'false_values' => [null, '', '0'],
             ])
             ->add('tri', ChoiceType::class, [
-                'label' => 'Trier les tickets',
                 'property_path' => 'sort',
                 'required' => false,
                 'empty_data' => TicketRepository::SORT_RECENT,
-                'choices' => [
-                    TicketRepository::SORT_RECENT,
-                    TicketRepository::SORT_OLDEST,
-                    TicketRepository::SORT_PRIORITY,
-                    TicketRepository::SORT_DUE,
-                ],
-                'choice_label' => static fn (string $sort): string => match ($sort) {
-                    TicketRepository::SORT_OLDEST => 'Plus anciens',
-                    TicketRepository::SORT_PRIORITY => 'Priorité',
-                    TicketRepository::SORT_DUE => 'Échéance',
-                    default => 'Plus récents',
-                },
+                'choices' => TicketRepository::SORTS,
             ])
             ->add('status', ChoiceType::class, [
-                'label' => 'Statut',
                 'required' => false,
-                'choices' => ['all', 'open', 'in_progress', 'done'],
-                'choice_label' => static fn (string $status): string => match ($status) {
-                    'open' => 'Ouverts',
-                    'in_progress' => 'En cours',
-                    'done' => 'Terminés',
-                    default => 'Tous',
-                },
+                'choices' => ['all', ...array_map(static fn (TicketStatus $status): string => $status->value, TicketStatus::cases())],
             ])
             ->add('assignee', ChoiceType::class, [
-                'label' => 'Assigné à',
                 'required' => false,
-                'placeholder' => 'Tous',
                 'choices' => ['none', ...$users],
-                'choice_label' => static fn (User|string $choice): string => $choice instanceof User
-                    ? (string) $choice->getEmail()
-                    : 'Non assignés',
                 'choice_value' => static fn (User|string|null $choice): string => $choice instanceof User
                     ? (string) $choice->getId()
                     : (string) $choice,
             ])
             ->add('owner', ChoiceType::class, [
-                'label' => 'Propriétaire',
                 'required' => false,
-                'placeholder' => 'Tous',
                 'choices' => $users,
-                'choice_label' => static fn (User $user): string => (string) $user->getEmail(),
                 'choice_value' => static fn (User|string|null $choice): string => $choice instanceof User
                     ? (string) $choice->getId()
                     : (string) $choice,
             ])
             ->add('from', DateType::class, [
-                'label' => 'Créé depuis',
                 'property_path' => 'createdFrom',
                 'widget' => 'single_text',
                 'input' => 'datetime_immutable',
                 'required' => false,
             ])
             ->add('to', DateType::class, [
-                'label' => 'Créé jusqu\'au',
                 'property_path' => 'createdTo',
                 'widget' => 'single_text',
                 'input' => 'datetime_immutable',
                 'required' => false,
             ])
             ->add('tag', IntegerType::class, [
-                'label' => 'Étiquette',
                 'property_path' => 'tagId',
                 'required' => false,
             ]);
@@ -137,6 +103,7 @@ final class TicketSearchType extends AbstractType
             'data_class' => TicketSearch::class,
             'method' => 'GET',
             'csrf_protection' => false,
+            'allow_extra_fields' => true,
         ]);
     }
 }

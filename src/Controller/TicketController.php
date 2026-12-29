@@ -8,6 +8,7 @@ use App\Entity\Comment;
 use App\Entity\Tag;
 use App\Entity\Ticket;
 use App\Entity\User;
+use App\Enum\TicketPriority;
 use App\Enum\TicketStatus;
 use App\Form\AttachmentUploadType;
 use App\Form\CommentType;
@@ -56,12 +57,9 @@ final class TicketController extends AbstractController
             'activeFilters' => $this->describeActiveFilters($search, $tag),
             'users' => $isAdmin ? $userRepository->findBy([], ['email' => 'ASC']) : [],
             'isAdmin' => $isAdmin,
-            'sortOptions' => [
-                TicketRepository::SORT_RECENT => 'Plus récents',
-                TicketRepository::SORT_OLDEST => 'Plus anciens',
-                TicketRepository::SORT_PRIORITY => 'Priorité',
-                TicketRepository::SORT_DUE => 'Échéance',
-            ],
+            'priorities' => TicketPriority::cases(),
+            'statuses' => TicketStatus::cases(),
+            'sortOptions' => $this->sortOptions(),
         ]);
     }
 
@@ -295,12 +293,7 @@ final class TicketController extends AbstractController
             'tags' => $tagRepository->findAllOrdered(),
             'users' => $isAdmin ? $userRepository->findBy([], ['email' => 'ASC']) : [],
             'isAdmin' => $isAdmin,
-            'sortOptions' => [
-                TicketRepository::SORT_RECENT => 'Plus récents',
-                TicketRepository::SORT_OLDEST => 'Plus anciens',
-                TicketRepository::SORT_PRIORITY => 'Priorité',
-                TicketRepository::SORT_DUE => 'Échéance',
-            ],
+            'priorities' => TicketPriority::cases(),
         ]);
     }
 
@@ -388,9 +381,29 @@ final class TicketController extends AbstractController
             throw new \LogicException('Le formulaire de recherche doit produire un TicketSearch.');
         }
 
-        $data->sort = $data->getSort();
-
         return $data;
+    }
+
+    /**
+     * Libellés des tris, dans l'ordre défini par TicketRepository::SORTS.
+     *
+     * @return array<string, string>
+     */
+    private function sortOptions(): array
+    {
+        $labels = [
+            TicketRepository::SORT_RECENT => 'Plus récents',
+            TicketRepository::SORT_OLDEST => 'Plus anciens',
+            TicketRepository::SORT_PRIORITY => 'Priorité',
+            TicketRepository::SORT_DUE => 'Échéance',
+        ];
+
+        $options = [];
+        foreach (TicketRepository::SORTS as $sort) {
+            $options[$sort] = $labels[$sort];
+        }
+
+        return $options;
     }
 
     #[Route('/ticket/export', name: 'ticket.export', methods: ['GET'])]
