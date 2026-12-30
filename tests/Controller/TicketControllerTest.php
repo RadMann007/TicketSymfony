@@ -17,6 +17,7 @@ use App\Repository\TicketRepository;
 use App\Service\AttachmentStorage;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\DomCrawler\Form;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -1240,6 +1241,61 @@ final class TicketControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Ticket assigné à Y');
         self::assertSelectorTextNotContains('body', 'Ticket sans assigné');
+    }
+
+    public function testFilterSelectsUseExpectedPriorityOrderAndStatusLabels(): void
+    {
+        $user = $this->createUser();
+
+        $this->client->loginUser($user);
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            [
+                ['', 'Toutes priorités'],
+                ['high', 'Haute'],
+                ['normal', 'Normale'],
+                ['low', 'Basse'],
+            ],
+            $this->selectOptions($crawler->filter('select[name="priority"] option')),
+        );
+        self::assertSame(
+            [
+                ['all', 'Tous'],
+                ['open', 'Ouverts'],
+                ['in_progress', 'En cours'],
+                ['done', 'Terminés'],
+            ],
+            $this->selectOptions($crawler->filter('select[name="status"] option')),
+        );
+    }
+
+    public function testKanbanPriorityFilterUsesExpectedOrder(): void
+    {
+        $user = $this->createUser();
+
+        $this->client->loginUser($user);
+        $crawler = $this->client->request('GET', '/tickets/kanban');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            [
+                ['', 'Toutes priorités'],
+                ['high', 'Haute'],
+                ['normal', 'Normale'],
+                ['low', 'Basse'],
+            ],
+            $this->selectOptions($crawler->filter('select[name="priority"] option')),
+        );
+    }
+
+    /**
+     * @return list<array{0: string|null, 1: string}>
+     */
+    private function selectOptions(Crawler $options): array
+    {
+        return $options->each(static fn (Crawler $option): array => [$option->attr('value'), trim($option->text())]);
     }
 
     /**

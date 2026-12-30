@@ -57,7 +57,7 @@ final class TicketController extends AbstractController
             'activeFilters' => $this->describeActiveFilters($search, $tag),
             'users' => $isAdmin ? $userRepository->findBy([], ['email' => 'ASC']) : [],
             'isAdmin' => $isAdmin,
-            'priorities' => TicketPriority::cases(),
+            'priorities' => TicketPriority::filterChoices(),
             'statuses' => TicketStatus::cases(),
             'sortOptions' => $this->sortOptions(),
         ]);
@@ -293,7 +293,7 @@ final class TicketController extends AbstractController
             'tags' => $tagRepository->findAllOrdered(),
             'users' => $isAdmin ? $userRepository->findBy([], ['email' => 'ASC']) : [],
             'isAdmin' => $isAdmin,
-            'priorities' => TicketPriority::cases(),
+            'priorities' => TicketPriority::filterChoices(),
         ]);
     }
 
