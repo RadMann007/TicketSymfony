@@ -23,6 +23,19 @@ enum TicketStatus: string
     }
 
     /**
+     * Libellé du filtre de recherche, au pluriel à côté de « Tous ».
+     * Distinct de label() qui sert aux badges, à l'historique et au dashboard.
+     */
+    public function filterLabel(): string
+    {
+        return match ($this) {
+            self::Open => 'Ouverts',
+            self::InProgress => 'En cours',
+            self::Done => 'Terminés',
+        };
+    }
+
+    /**
      * Variante de badge shadcn associée au statut.
      */
     public function badgeVariant(): string

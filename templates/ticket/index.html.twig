@@ -136,7 +136,7 @@
                             <select id="filter-status" name="status" class="{{ selectClass }} w-full">
                                 <option value="all" {{ search.status is null ? 'selected' }}>Tous</option>
                                 {% for statusOption in statuses %}
-                                    <option value="{{ statusOption.value }}" {{ search.status == statusOption ? 'selected' }}>{{ statusOption.label }}</option>
+                                    <option value="{{ statusOption.value }}" {{ search.status == statusOption ? 'selected' }}>{{ statusOption.filterLabel }}</option>
                                 {% endfor %}
                             </select>
                         </div>

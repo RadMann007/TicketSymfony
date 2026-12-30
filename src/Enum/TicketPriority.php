@@ -21,6 +21,16 @@ enum TicketPriority: string
     }
 
     /**
+     * Priorités dans l'ordre d'affichage du filtre : de la plus haute à la plus basse.
+     *
+     * @return list<self>
+     */
+    public static function filterChoices(): array
+    {
+        return [self::High, self::Normal, self::Low];
+    }
+
+    /**
      * Variante de badge shadcn associée à la priorité.
      */
     public function badgeVariant(): string
